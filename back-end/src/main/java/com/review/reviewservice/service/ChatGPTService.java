@@ -52,7 +52,7 @@ public class ChatGPTService {
             ArrayNode messages = objectMapper.createArrayNode();
             ObjectNode systemMessage = objectMapper.createObjectNode();
             systemMessage.put("role", "system");
-            systemMessage.put("content", "You are a code review assistant. Provide detailed feedback on the code, including potential bugs, improvements, and best practices.");
+            systemMessage.put("content", "You are a highly experienced code review assistant with a strong critical thinking skills. You provide detailed and objective feedback on code, including potential bugs, improvements, and best practices.");
             messages.add(systemMessage);
 
             for (FileData file : files) {
