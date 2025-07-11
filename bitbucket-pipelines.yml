@@ -47,7 +47,6 @@ pipelines:
                 SERVER: $SERVER_IP
                 REMOTE_PATH: '/root/codereview/code-review-app'
                 LOCAL_PATH: 'front-end/build/* back-end/target/*.jar Dockerfile docker-compose.yml'
-                EXTRA_ARGS: '--recursive'
 
             - pipe: atlassian/ssh-run:0.4.1
               variables:
