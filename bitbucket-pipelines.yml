@@ -24,7 +24,7 @@ pipelines:
       # Pasul 2: Construiește back-end-ul Java
       - step:
           name: Build Back-end
-          image: maven:3.8-openjdk-17
+          image: maven:3.9.6-eclipse-temurin-21
           caches:
             - maven
           script:
