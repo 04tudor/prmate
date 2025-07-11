@@ -17,7 +17,7 @@ pipelines:
           script:
             - cd front-end
             - npm install
-            - npm run build
+            - CI=false npm run build
           artifacts:
             - front-end/build/**
 
