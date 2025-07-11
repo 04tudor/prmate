@@ -29,7 +29,7 @@ pipelines:
             - maven
           script:
             - cd back-end
-            - cp -r ../front-end/build/* back-end/src/main/resources/static/
+            - cp -r ../front-end/build/* ../back-end/src/main/resources/static/
             - mvn clean package -DskipTests
           artifacts:
             - back-end/target/*.jar
