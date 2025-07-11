@@ -17,7 +17,7 @@ services:
     restart: always
 
   postgres:
-    image: postgres:latest
+    image: postgres
     environment:
       - POSTGRES_DB=${POSTGRES_DB}
       - POSTGRES_USER=${POSTGRES_USER}
