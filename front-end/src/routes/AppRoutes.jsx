@@ -12,7 +12,6 @@ function AppRoutes(){
             <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/login" element={<LoginPage />} />
-                <Route path="/signup" element={<SignUpPage />} />
                 <Route path="/user" element={<UserPage />} />
                 <Route path="/admin" element={<AdminPage />} />
                 <Route path="/create-pr" element={<CreatePrPage />} />

@@ -71,7 +71,7 @@ public class WebhookController {
                 Map.of(STAGE_PREFIX, "Processing PR")
         );
 
-        List<FileData> fetchedFiles = bitbucketService.getModifiedFiles(payload);
+        List<FileData> fetchedFiles = bitbucketService.getModifiedFiles(payload,username);
 
         // 2. Determine the preferred AI for the user
         messagingTemplate.convertAndSend(
@@ -106,7 +106,7 @@ public class WebhookController {
                     WEBSOCKET_DESTINATION + username,
                     Map.of(STAGE_PREFIX, "Posting general feedback")
             );
-            bitbucketService.postCommentToPullRequest(payload, feedback);
+            bitbucketService.postCommentToPullRequest(payload, feedback,username);
 
             // Post inline comments
             messagingTemplate.convertAndSend(
@@ -114,7 +114,7 @@ public class WebhookController {
                     Map.of(STAGE_PREFIX, "Posting inline comments")
             );
             for (InlineComment inlineComment : reviewResult.getInlineComments()) {
-                bitbucketService.postInlineCommentToPullRequest(payload, inlineComment);
+                bitbucketService.postInlineCommentToPullRequest(payload, inlineComment,username);
             }
 
             // Save feedback to database

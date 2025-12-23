@@ -51,32 +51,20 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
 
     @Override
     @Transactional
-    public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
-        OAuth2User oauthUser = new DefaultOAuth2UserService().loadUser(userRequest);
+    public OAuth2User loadUser(OAuth2UserRequest userRequest)
+            throws OAuth2AuthenticationException {
+
+        OAuth2User oauthUser =
+                new DefaultOAuth2UserService().loadUser(userRequest);
+
         String username = oauthUser.getAttribute("username");
         if (username == null) {
             throw new OAuth2AuthenticationException("Username not found");
         }
 
-        // 2. Determină fluxul: signup sau login după registrationId
-        String regId = userRequest.getClientRegistration().getRegistrationId();
-        boolean isSignup = "bitbucket-signup".equals(regId);
-        boolean exists = userRepository.findByUsername(username).isPresent();
-
-        if (isSignup) {
-            // Signup: eroare dacă există deja
-            if (exists) {
-                throw new UserAlreadyExistsException("User already exists");
-            }
-            return createNewUser(oauthUser, userRequest, username);
-        } else {
-            if (!exists) {
-                throw new UserNotFoundException("User not found");
-            }
-            User appUser = userRepository.findByUsername(username)
-                    .orElseThrow(() -> new CodeReviewServiceException("User not found for username: " + username));
-            return buildOAuth2User(appUser, oauthUser.getAttributes());
-        }
+        return userRepository.findByUsername(username)
+                .map(user -> buildOAuth2User(user, oauthUser.getAttributes()))
+                .orElseGet(() -> createNewUser(oauthUser, userRequest, username));
     }
 
     /**

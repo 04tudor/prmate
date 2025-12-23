@@ -8,6 +8,5 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @ConfigurationProperties(prefix = "bitbucket")
 public class BitbucketProperties {
-    private String username;
-    private String password;
+    private String token;
 }
