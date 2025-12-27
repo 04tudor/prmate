@@ -3,6 +3,7 @@ package com.review.reviewservice.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.config.BitbucketProperties;
+import com.review.reviewservice.config.ReviewConstants;
 import com.review.reviewservice.dto.*;
 import com.review.reviewservice.exceptions.OAuth2TokenNotFoundException;
 import lombok.extern.slf4j.Slf4j;
@@ -50,14 +51,16 @@ public class BitbucketService {
         headers.setContentType(MediaType.APPLICATION_JSON);
         return headers;
     }
+
     public List<FileData> getModifiedFiles(BitbucketWebhookPayload payload, String principalName) {
-        List<FileData> files = new ArrayList<>();
+        List<FileData> rawFiles = new ArrayList<>();
+
         try {
             String accessToken = getAccessToken(principalName);
             HttpHeaders headers = createAuthHeaders(accessToken);
 
             String diffstatHref = payload.getPullRequest().getLinks().getDiffstat().getHref();
-            URI diffstatUrl = new URI(diffstatHref);
+            URI diffstatUrl = URI.create(diffstatHref);
             HttpEntity<Void> request = new HttpEntity<>(headers);
 
             ResponseEntity<DiffstatResponse> response = restTemplate.exchange(
@@ -69,19 +72,51 @@ public class BitbucketService {
                     FileInfo file = entry.getNewFile();
                     if (file != null && file.getPath() != null) {
                         String fileContentUrl = file.getLinks().getSelf().getHref();
-                        ResponseEntity<String> contentResponse = restTemplate.exchange(
-                                URI.create(fileContentUrl), HttpMethod.GET, request, String.class
-                        );
-
-                        files.add(new FileData(file.getPath(), contentResponse.getBody()));
+                        try {
+                            ResponseEntity<String> contentResponse = restTemplate.exchange(
+                                    URI.create(fileContentUrl), HttpMethod.GET, request, String.class
+                            );
+                            String content = contentResponse.getBody();
+                            if (content != null) {
+                                rawFiles.add(new FileData(file.getPath(), content));
+                            }
+                        } catch (Exception e) {
+                            log.warn("Could not fetch content for file: {}", file.getPath(), e);
+                        }
                     }
                 }
             }
         } catch (Exception e) {
-            log.error("Error on extracting modified files from PR: {}", e.getMessage(), e);
+            log.error("Error extracting modified files from PR: {}", e.getMessage(), e);
         }
 
-        return files;
+        List<FileData> filteredFiles = filterRelevantFiles(rawFiles);
+
+        if (filteredFiles.isEmpty()) {
+            log.info("No relevant files selected for AI review ({} raw files fetched)", rawFiles.size());
+        } else {
+            log.info("Selected {} out of {} files for AI review", filteredFiles.size(), rawFiles.size());
+        }
+
+        return filteredFiles;
+    }
+
+    private List<FileData> filterRelevantFiles(List<FileData> allFiles) {
+        if (allFiles.isEmpty()) {
+            return allFiles;
+        }
+
+        return allFiles.stream()
+                .filter(file -> file.getContent() != null && !file.getContent().isBlank())
+                .filter(file -> file.getContent().length() <= ReviewConstants.MAX_FILE_SIZE_BYTES)
+                .filter(file -> ReviewConstants.RELEVANT_CODE_EXTENSIONS.stream()
+                        .anyMatch(ext -> file.getPath().toLowerCase().endsWith(ext)))
+                .filter(file -> ReviewConstants.IGNORED_FILE_NAMES.stream()
+                        .noneMatch(ignored -> file.getPath().contains(ignored)))
+                .filter(file -> ReviewConstants.IGNORED_PATHS.stream()
+                        .noneMatch(path -> file.getPath().contains(path)))
+                .limit(ReviewConstants.MAX_FILES_FOR_REVIEW)
+                .toList();
     }
 
     public void postCommentToPullRequest(BitbucketWebhookPayload payload, String comment,String principalName) {
