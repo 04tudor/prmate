@@ -21,6 +21,8 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -51,22 +53,30 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
 
     @Override
     @Transactional
-    public OAuth2User loadUser(OAuth2UserRequest userRequest)
-            throws OAuth2AuthenticationException {
-
-        OAuth2User oauthUser =
-                new DefaultOAuth2UserService().loadUser(userRequest);
+    public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
+        OAuth2User oauthUser = new DefaultOAuth2UserService().loadUser(userRequest);
 
         String username = oauthUser.getAttribute("username");
         if (username == null) {
-            throw new OAuth2AuthenticationException("Username not found");
+            throw new OAuth2AuthenticationException("Username not found in Bitbucket response");
         }
 
-        return userRepository.findByUsername(username)
-                .map(user -> buildOAuth2User(user, oauthUser.getAttributes()))
-                .orElseGet(() -> createNewUser(oauthUser, userRequest, username));
-    }
+        String accessToken = userRequest.getAccessToken().getTokenValue();
+        LocalDateTime expiresAt = userRequest.getAccessToken().getExpiresAt() != null
+                ? LocalDateTime.ofInstant(userRequest.getAccessToken().getExpiresAt(), ZoneOffset.UTC)
+                : null;
 
+
+        return userRepository.findByUsername(username)
+                .map(existingUser -> {
+                    existingUser.setAccessToken(accessToken);
+                    existingUser.setTokenExpiresAt(expiresAt);
+                    userRepository.save(existingUser);
+                    log.info("Access token updated for existing user: {}", username);
+                    return buildOAuth2User(existingUser, oauthUser.getAttributes());
+                })
+                .orElseGet(() -> createNewUser(oauthUser, userRequest, username, accessToken, expiresAt));
+    }
     /**
      * Construiește DefaultOAuth2User cu rolurile stocate în baza de date.
      */
@@ -85,43 +95,47 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
      */
     private OAuth2User createNewUser(OAuth2User oauthUser,
                                      OAuth2UserRequest userRequest,
-                                     String username) {
-        // Fetch email folosind serviciul dedicat
-        String token = userRequest.getAccessToken().getTokenValue();
-        String email = emailFetcherService.fetchPrimaryEmail(token);
+                                     String username,
+                                     String accessToken,
+                                     LocalDateTime expiresAt) {
+        String email = emailFetcherService.fetchPrimaryEmail(accessToken);
+
         String uuid = oauthUser.getAttribute("uuid");
         String name = oauthUser.getAttribute("display_name");
-        String avatarUrl = null;
+        String avatarUrl = extractAvatarUrl(oauthUser);
+
+        Role defaultRole = roleRepository.findByName("ROLE_USER")
+                .orElseThrow(() -> new IllegalStateException("ROLE_USER not found"));
+
+        AiModel defaultAiModel = aiModelRepository.findById(1L)
+                .orElseThrow(() -> new IllegalStateException("AiModel with id 1 not found"));
+
+        User newUser = new User();
+        newUser.setUsername(username);
+        newUser.setBitbucketUuid(uuid);
+        newUser.setEmail(email);
+        newUser.setName(name);
+        newUser.setAvatar(avatarUrl);
+        newUser.setEnabled(true);
+        newUser.getRoles().add(defaultRole);
+        newUser.setAiModel(defaultAiModel);
+
+        newUser.setAccessToken(accessToken);
+        newUser.setTokenExpiresAt(expiresAt);
+
+        userRepository.save(newUser);
+        log.info("New user created with access token: {}", username);
+
+        return buildOAuth2User(newUser, oauthUser.getAttributes());
+    }
+    private String extractAvatarUrl(OAuth2User oauthUser) {
         Object links = oauthUser.getAttribute("links");
         if (links instanceof Map<?, ?> map) {
             Object avatar = map.get("avatar");
             if (avatar instanceof Map<?, ?> av) {
-                avatarUrl = (String) av.get("href");
+                return (String) av.get("href");
             }
         }
-
-        // Assume the role "ROLE_USER"
-        Role defaultRole = roleRepository.findByName("ROLE_USER")
-                .orElseThrow(() -> new IllegalStateException("ROLE_USER not found"));
-
-        // Fetch AiModel with id = 1
-        AiModel defaultAiModel = aiModelRepository.findById(1L)
-                .orElseThrow(() -> new IllegalStateException("AiModel with id 1 not found"));
-
-        // Creare și salvare
-        User appUser = new User();
-        appUser.setUsername(username);
-        appUser.setBitbucketUuid(uuid);
-        appUser.setEmail(email);
-        appUser.setEnabled(true);
-        appUser.getRoles().add(defaultRole);
-        appUser.setAiModel(defaultAiModel);
-        appUser.setName(name);
-        appUser.setAvatar(avatarUrl);
-        userRepository.save(appUser);
-        log.info("New user created: {}", username);
-
-        // Returnare OAuth2User
-        return buildOAuth2User(appUser, oauthUser.getAttributes());
+        return null;
     }
 }

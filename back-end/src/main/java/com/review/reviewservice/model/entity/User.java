@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -76,4 +77,10 @@ public class User {
     )
     @EqualsAndHashCode.Exclude
     private Set<Team> createdTeams = new HashSet<>();
+
+    @Column(name = "access_token", columnDefinition = "TEXT")
+    private String accessToken;
+
+    @Column(name = "token_expires_at")
+    private LocalDateTime tokenExpiresAt;
 }

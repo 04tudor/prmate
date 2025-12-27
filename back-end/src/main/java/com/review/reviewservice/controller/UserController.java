@@ -138,12 +138,13 @@ public class UserController {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, USER_NOT_FOUND_PREFIX + username));
 
             // Dezactivează tokenurile existente
-            webhookTokenRepository.findByUserAndActiveTrue(user)
-                    .ifPresent(t -> {
-                        t.setActive(false);
-                        webhookTokenRepository.save(t);
-                        log.info("Token vechi dezactivat pentru utilizatorul: {}", username);
-                    });
+            List<WebhookToken> activeTokens = webhookTokenRepository.findAllByUserAndActiveTrue(user);
+
+            for (WebhookToken t : activeTokens) {
+                t.setActive(false);
+                webhookTokenRepository.save(t);
+            }
+            log.info("Dezactivated {} old webhook tokens for user {}", activeTokens.size(), username);
 
             // Creează token nou
             WebhookToken wt = new WebhookToken();
@@ -181,12 +182,13 @@ public class UserController {
             User user = userRepository.findByUsername(username)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, USER_NOT_FOUND_PREFIX + username));
 
-            webhookTokenRepository.findByUserAndActiveTrue(user)
-                    .ifPresent(t -> {
-                        t.setActive(false);
-                        webhookTokenRepository.save(t);
-                        log.info("Token webhook dezactivat pentru utilizatorul: {}", username);
-                    });
+            List<WebhookToken> activeTokens = webhookTokenRepository.findAllByUserAndActiveTrue(user);
+
+            for (WebhookToken t : activeTokens) {
+                t.setActive(false);
+                webhookTokenRepository.save(t);
+            }
+            log.info("Dezactivated {} old webhook tokens for user {}", activeTokens.size(), username);
 
             return ResponseEntity.noContent().build(); // Status 204
         } catch (ResponseStatusException e) {

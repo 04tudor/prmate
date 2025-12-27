@@ -5,8 +5,15 @@ import UserPage from '../pages/UserPage';
 import SignUpPage from '../pages/SignUpPage';
 import AdminPage from '../pages/AdminPage';
 import CreatePrPage from '../pages/CreatePrPage';
+import {useEffect} from "react";
+
+
 
 function AppRoutes(){
+    useEffect(() => {
+        document.title = 'Code Review Hub';
+    }, []);
+
     return (
         <Router>
             <Routes>
