@@ -4,7 +4,7 @@ WORKDIR /app
 
 COPY back-end/target/*.jar app.jar
 
-COPY back-end/src/main/resources/static/ /app/static/
+COPY front-end/build/ /app/static/
 
 EXPOSE 8080
 

@@ -42,5 +42,5 @@ databaseChangeLog:
       file: changes/014-add-password-column-team.sql
       relativeToChangelogFile: true
   - include:
-       file: changes/015-add-accestoken-and_expireAt.sql
-       relativeToChangelogFile: true
+      file: changes/015-add-accestoken-and_expireAt.sql
+      relativeToChangelogFile: true
