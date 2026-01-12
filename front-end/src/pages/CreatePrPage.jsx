@@ -116,7 +116,7 @@ export default function CreatePrPage() {
   // Handle URL copy
   const handleCopyUrl = async () => {
     if (webhookToken) {
-      const url = `https://nomadicdata.group/webhook/bitbucket/${webhookToken}`;
+      const url = `https://prmate.dev/api/webhook/bitbucket/${webhookToken}`;
       try {
         await navigator.clipboard.writeText(url);
         setIsCopied(true);
@@ -290,7 +290,7 @@ export default function CreatePrPage() {
                           onClick={handleCopyUrl}
                           title="Click to copy"
                         >
-                          https://nomadicdata.group/webhook/bitbucket/{webhookToken}
+                          https://prmate.dev/api/webhook/bitbucket/{webhookToken}
                         </code>
                         {isCopied && (
                           <span className={`text-xs ${theme === 'light' ? 'text-blue-600' : 'text-white-600'} font-semibold ml-2 bg-${theme === 'light' ? 'blue-100' : 'purple-900'} px-1 rounded`}>
