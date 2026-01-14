@@ -3,7 +3,7 @@ package com.review.reviewservice.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.config.BitbucketProperties;
-import com.review.reviewservice.config.ReviewConstants;
+import com.review.reviewservice.Constants.ReviewConstants;
 import com.review.reviewservice.dto.*;
 import com.review.reviewservice.exceptions.OAuth2TokenNotFoundException;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +13,6 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.util.ArrayList;

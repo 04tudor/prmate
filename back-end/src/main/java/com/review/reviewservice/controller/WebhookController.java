@@ -9,6 +9,7 @@ import com.review.reviewservice.model.entity.WebhookToken;
 import com.review.reviewservice.model.repository.UserRepository;
 import com.review.reviewservice.model.repository.WebhookTokenRepository;
 import com.review.reviewservice.service.*;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,9 +21,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+@Slf4j
 @RestController
 @RequestMapping("/webhook")
 public class WebhookController {
@@ -52,20 +55,42 @@ public class WebhookController {
     public ResponseEntity<String> receiveWebhook(
             @PathVariable String token,
             @RequestBody BitbucketWebhookPayload payload) {
+
         WebhookToken wt = webhookTokenRepository.findByTokenAndActiveTrue(token)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Token inactive or not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Token inactive or not found"));
 
         if (wt.getExpiresAt() != null && wt.getExpiresAt().isBefore(LocalDateTime.now()))
             throw new ResponseStatusException(HttpStatus.GONE, "Token expired");
 
-        // Find the user
         String uuid = payload.getPullRequest().getAuthor().getUuid();
         User user = userRepository.findByBitbucketUuid(uuid)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found: " + uuid));
-        String username = user.getUsername();
 
-        // 1. Fetch modified files from Bitbucket
+        String username = user.getUsername();
+        AiModel aiModel = user.getAiModel();
+        String aiName = (aiModel != null) ? aiModel.getAi() : null;
+        String modelName = (aiModel != null) ? aiModel.getModel() : null;
+
+
+        ResponseEntity<String> fastResponse = ResponseEntity.ok("Webhook received – processing async");
+
+        CompletableFuture.runAsync(() -> {
+            try {
+                processReview(payload, user, username, aiName, modelName);
+            } catch (Exception e) {
+                log.error("Async processing failed for PR #{}", payload.getPullRequest().getId(), e);
+                messagingTemplate.convertAndSend(
+                        WEBSOCKET_DESTINATION + username,
+                        Map.of(STAGE_PREFIX, "Error", "error", e.getMessage())
+                );
+            }
+        });
+
+        return fastResponse;
+    }
+
+    private void processReview(BitbucketWebhookPayload payload, User user, String username,
+                               String aiName, String modelName) {
         messagingTemplate.convertAndSend(
                 WEBSOCKET_DESTINATION + username,
                 Map.of(STAGE_PREFIX, "Processing PR")
@@ -73,20 +98,17 @@ public class WebhookController {
 
         List<FileData> fetchedFiles = bitbucketService.getModifiedFiles(payload,username);
 
-        // 2. Determine the preferred AI for the user
         messagingTemplate.convertAndSend(
                 WEBSOCKET_DESTINATION + username,
                 Map.of(STAGE_PREFIX, "Files fetched")
         );
 
-        String ai = Optional.ofNullable(user.getAiModel())
-                .map(m -> m.getAi().toLowerCase())
+        String ai = Optional.ofNullable(aiName)
+                .map(String::toLowerCase)
                 .orElse("ChatGPT");
-        String model = Optional.ofNullable(user.getAiModel())
-                .map(AiModel::getModel)
+        String model = Optional.ofNullable(modelName)
                 .orElse("gpt-4o");
 
-        // 3. Generate feedback using the selected AI
         messagingTemplate.convertAndSend(
                 WEBSOCKET_DESTINATION + username,
                 Map.of(STAGE_PREFIX, "AI Code Analysis")
@@ -96,19 +118,17 @@ public class WebhookController {
         CodeReviewService.ReviewResult reviewResult = codeReviewService.reviewFiles(fetchedFiles, ai, model, aspects);
         String feedback = reviewResult.getGeneralFeedback();
 
-        if (feedback != null) {
+        if (feedback != null && !feedback.trim().isEmpty()) {
             Long prId = payload.getPullRequest().getId();
             String repoFullName = payload.getRepository().getFullName();
             int rate = extractRate(feedback);
 
-            // Post general comment on PR
             messagingTemplate.convertAndSend(
                     WEBSOCKET_DESTINATION + username,
                     Map.of(STAGE_PREFIX, "Posting general feedback")
             );
             bitbucketService.postCommentToPullRequest(payload, feedback,username);
 
-            // Post inline comments
             messagingTemplate.convertAndSend(
                     WEBSOCKET_DESTINATION + username,
                     Map.of(STAGE_PREFIX, "Posting inline comments")
@@ -117,19 +137,19 @@ public class WebhookController {
                 bitbucketService.postInlineCommentToPullRequest(payload, inlineComment,username);
             }
 
-            // Save feedback to database
             messagingTemplate.convertAndSend(
                     WEBSOCKET_DESTINATION + username,
                     Map.of(STAGE_PREFIX, "Saving feedback")
             );
-            feedbackService.save(prId, uuid, feedback, model, repoFullName, rate);
+            feedbackService.save(prId, user.getBitbucketUuid(), feedback, model, repoFullName, rate);
 
             messagingTemplate.convertAndSend(
                     WEBSOCKET_DESTINATION + username,
                     Map.of(STAGE_PREFIX, "Done", "status", "done", "prId", prId)
             );
+        } else {
+            log.warn("No valid feedback generated for PR #{}", payload.getPullRequest().getId());
         }
-        return ResponseEntity.ok("Webhook processed and feedback saved using " + ai + " with model " + model + ".");
     }
 
     private int extractRate(String feedback) {

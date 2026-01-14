@@ -332,9 +332,6 @@ export default function AdminPage() {
               <Link to="/login" className={`px-4 py-2 ${theme === 'light' ? 'bg-blue-600 text-white hover:bg-blue-500' : 'bg-purple-600 text-white hover:bg-purple-500'} rounded-full transition no-underline`}>
                 Log In
               </Link>
-              <Link to="/signup" className={`px-4 py-2 ${theme === 'light' ? 'bg-blue-600 text-white hover:bg-blue-500' : 'bg-purple-600 text-white hover:bg-purple-500'} rounded-full transition no-underline`}>
-                Sign Up
-              </Link>
             </div>
           ) : (
             <Link to="/user" className={`mt-4 inline-block px-4 py-2 ${theme === 'light' ? 'bg-blue-600 text-white hover:bg-blue-500' : 'bg-purple-600 text-white hover:bg-purple-500'} rounded-full transition no-underline`}>
@@ -817,7 +814,6 @@ export default function AdminPage() {
             font-size: 0.75rem; /* text-xs */
             padding: 0.25rem 0.5rem;
           }
-        }
 
         /* Mobile S (320px) - Even smaller text in user info card, smaller AI chat window, Delete button below PR info */
         @media (max-width: 320px) {

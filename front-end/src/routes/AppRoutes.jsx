@@ -2,7 +2,6 @@ import { BrowserRouter as Router,Routes,Route } from 'react-router-dom';
 import LoginPage from '../pages/LoginPage';
 import HomePage from '../pages/HomePage';
 import UserPage from '../pages/UserPage';
-import SignUpPage from '../pages/SignUpPage';
 import AdminPage from '../pages/AdminPage';
 import CreatePrPage from '../pages/CreatePrPage';
 import {useEffect} from "react";

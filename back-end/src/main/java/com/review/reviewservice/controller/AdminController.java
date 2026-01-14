@@ -64,6 +64,17 @@ public class AdminController {
     public ResponseEntity<List<FeedbackDto>> listFeedbacksByUser(@PathVariable String username) {
         return ResponseEntity.ok(feedbackService.getByUser(username));
     }
+    @GetMapping("/feedbacks/all")
+    public ResponseEntity<List<FeedbackDto>> listAllFeedbacks(
+            @AuthenticationPrincipal OAuth2User oauthUser
+    ) {
+        boolean isAdmin = oauthUser.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        if (!isAdmin) {
+            throw new RuntimeException("Unauthorized");
+        }
+        else return ResponseEntity.ok(feedbackService.getAllFeedbacks());
+    }
 
     /**
      * GET /api/admin/users/{username}/stats

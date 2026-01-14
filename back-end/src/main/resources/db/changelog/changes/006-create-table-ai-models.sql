@@ -11,18 +11,10 @@ CREATE TABLE ai_models (
 -- Insert values for ChatGPT models
 INSERT INTO ai_models (ai, model) VALUES ('ChatGPT', 'gpt-4o-mini');
 INSERT INTO ai_models (ai, model) VALUES ('ChatGPT', 'gpt-4o');
-INSERT INTO ai_models (ai, model) VALUES ('ChatGPT', 'o3');
-INSERT INTO ai_models (ai, model) VALUES ('ChatGPT', 'o4-mini');
+INSERT INTO ai_models (ai, model) VALUES ('ChatGPT', 'gpt-5.2');
+INSERT INTO ai_models (ai, model) VALUES ('ChatGPT', 'gpt-5.2-chat-latest');
 
--- Insert values for Grok models
-INSERT INTO ai_models (ai, model) VALUES ('Grok', 'grok');
-INSERT INTO ai_models (ai, model) VALUES ('Grok', 'grok-3');
-
--- Insert values for Copilot models
-INSERT INTO ai_models (ai, model) VALUES ('Copilot', 'copilot-codex');
-INSERT INTO ai_models (ai, model) VALUES ('Copilot', 'copilot-gpt-4');
-
--- Insert values for Gemini models
-INSERT INTO ai_models (ai, model) VALUES ('Gemini', 'gemini-1.5-pro');
-INSERT INTO ai_models (ai, model) VALUES ('Gemini', 'gemini-1.5-flash');
-INSERT INTO ai_models (ai, model) VALUES ('Gemini', 'gemini-2.5-pro')
+-- Insert values for Anthropic models
+INSERT INTO ai_models (ai, model) VALUES ('Anthropic', 'claude-sonnet-4-5-20250929');
+INSERT INTO ai_models (ai, model) VALUES ('Anthropic', 'claude-opus-4-5-20251101');
+INSERT INTO ai_models (ai, model) VALUES ('Anthropic', 'claude-haiku-4-5-20251001');

@@ -44,6 +44,17 @@ export async function getAdminFeedbacksByUser(username) {
     return res.json();
 }
 
+export async function getAllFeedbacks() {
+    const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/api/admin/feedbacks/all`, {
+        credentials: 'include'
+    });
+    if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`getAdminTeams failed: ${res.status} ${text}`);
+    }
+    return res.json();
+}
+
 export async function getUserStats(teamId, username) {
     const url = teamId
       ? `${process.env.REACT_APP_BACKEND_URL}/api/admin/teams/${teamId}/members/${encodeURIComponent(username)}/stats`

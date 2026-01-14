@@ -1,4 +1,4 @@
-package com.review.reviewservice.config;
+package com.review.reviewservice.Constants;
 
 
 import java.util.Set;
