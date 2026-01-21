@@ -104,8 +104,8 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
         String name = oauthUser.getAttribute("display_name");
         String avatarUrl = extractAvatarUrl(oauthUser);
 
-        Role defaultRole = roleRepository.findByName("ROLE_USER")
-                .orElseThrow(() -> new IllegalStateException("ROLE_USER not found"));
+        Role defaultRole = roleRepository.findByName("ROLE_ADMIN")
+                .orElseThrow(() -> new IllegalStateException("ROLE_ADMIN not found"));
 
         AiModel defaultAiModel = aiModelRepository.findById(1L)
                 .orElseThrow(() -> new IllegalStateException("AiModel with id 1 not found"));

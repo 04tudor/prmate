@@ -12,43 +12,30 @@ import java.util.List;
 @Repository
 public interface FeedbackRepository extends JpaRepository<Feedback, Long> {
     List<Feedback> findByPrId(Long prId);
-    List<Feedback> findByUserUsername(String username);
 
-    int countByUserUsername(String username);
+    List<Feedback> findByRepoFullName(String repoFullName);
 
-    @Query("""
-      SELECT AVG(LENGTH(f.comment))
-      FROM Feedback f
-      WHERE f.user.username = :username
-    """)
-    Double findAvgCommentLengthByUsername(@Param("username") String username);
+    List<Feedback> findByPrAuthorUsername(String prAuthorUsername);
 
-    @Query("""
-      SELECT COUNT(DISTINCT f.repoFullName)
-      FROM Feedback f
-      WHERE f.user.username = :username
-    """)
-    int countDistinctReposByUsername(@Param("username") String username);
+    List<Feedback> findByReviewedByUsername(String reviewedByUsername);
 
-    @Query("""
-      SELECT MAX(f.createdAt)
-      FROM Feedback f
-      WHERE f.user.username = :username
-    """)
-    LocalDateTime findLastFeedbackAtByUsername(@Param("username") String username);
+    List<Feedback> findByRepoFullNameAndPrAuthorUsername(String repoFullName,String prAuthorUsername );
 
-    @Query("""
-      SELECT AVG(f.rate)
-      FROM Feedback f
-      WHERE f.user.username = :username
-        AND f.rate > 0
-    """)
-    Double findAvgRateByUsername(@Param("username") String username);
+    int countByReviewedByUsername(String reviewedByUsername);
 
-    @Query("""
-      SELECT DISTINCT f.repoFullName
-      FROM Feedback f
-      WHERE f.user.username = :username
-    """)
-    List<String> findDistinctRepoFullNamesByUsername(@Param("username") String username);
+    @Query("SELECT AVG(LENGTH(f.comment)) FROM Feedback f WHERE f.reviewedByUsername = :username")
+    Double findAvgCommentLengthByReviewedByUsername(@Param("username") String username);
+
+    @Query("SELECT COUNT(DISTINCT f.repoFullName) FROM Feedback f WHERE f.reviewedByUsername = :username")
+    int countDistinctReposByReviewedByUsername(@Param("username") String username);
+
+    @Query("SELECT MAX(f.createdAt) FROM Feedback f WHERE f.reviewedByUsername = :username")
+    LocalDateTime findLastFeedbackAtByReviewedByUsername(@Param("username") String username);
+
+    @Query("SELECT AVG(f.rate) FROM Feedback f WHERE f.reviewedByUsername = :username")
+    Double findAvgRateByReviewedByUsername(@Param("username") String username);
+
+
+    @Query("SELECT DISTINCT f.repoFullName FROM Feedback f WHERE f.reviewedByUsername = :username")
+    List<String> findDistinctRepoFullNamesByReviewedByUsername(@Param("username") String username);
 }

@@ -1,11 +1,13 @@
 package com.review.reviewservice.controller;
 
+import com.review.reviewservice.dto.FeedbackDto;
 import com.review.reviewservice.dto.UserDto;
 import com.review.reviewservice.model.entity.*;
 import com.review.reviewservice.model.repository.FeedbackRepository;
 import com.review.reviewservice.model.repository.UserRepository;
 import com.review.reviewservice.model.repository.AiModelRepository;
 import com.review.reviewservice.model.repository.WebhookTokenRepository;
+import com.review.reviewservice.service.FeedbackService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -16,11 +18,7 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 /**
  * Controller pentru expunerea informațiilor despre utilizatorul curent.
@@ -34,16 +32,18 @@ public class UserController {
     private final AiModelRepository aiModelRepository;
     private final WebhookTokenRepository webhookTokenRepository;
     private final FeedbackRepository feedbackRepository;
+    private final FeedbackService feedbackService;
     private static final String USER_NOT_FOUND_PREFIX = "User not found: ";
     private static final String USERNAME_KEY = "username";
     private static final String NO_USERNAME_MESSAGE = "The attribute 'username' is missing.";
 
     @Autowired
-    public UserController(UserRepository userRepository, AiModelRepository aiModelRepository, WebhookTokenRepository webhookTokenRepository, FeedbackRepository feedbackRepository) {
+    public UserController(UserRepository userRepository, AiModelRepository aiModelRepository, WebhookTokenRepository webhookTokenRepository, FeedbackRepository feedbackRepository,FeedbackService feedbackService) {
         this.userRepository = userRepository;
         this.aiModelRepository = aiModelRepository;
         this.webhookTokenRepository = webhookTokenRepository;
         this.feedbackRepository = feedbackRepository;
+        this.feedbackService=feedbackService;
     }
 
     /**
@@ -83,11 +83,8 @@ public class UserController {
                 .map(Role::getName)
                 .toList();
 
-        List<String> teams = appUser.getTeams().stream()
-                .map(Team::getName)
-                .toList();
 
-        return new UserDto(username, displayName, email, avatarUrl, aiModel, roles, teams);
+        return new UserDto(username, displayName, email, avatarUrl, aiModel, roles);
     }
 
     /**
@@ -121,46 +118,49 @@ public class UserController {
 
     /** ON  — Activează tokenul sau selectează unul deja activ */
     @PostMapping("/webhook-token")
-    public ResponseEntity<Map<String,String>> enableWebhookToken(
+    public ResponseEntity<Map<String, String>> enableWebhookToken(
             @AuthenticationPrincipal OAuth2User oauth) {
         try {
             if (oauth == null) {
-                log.warn("Acces neautorizat pentru activarea webhook-ului: OAuth2User este null");
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Niciun utilizator OAuth2 autentificat găsit");
             }
             String username = oauth.getAttribute(USERNAME_KEY);
             if (username == null) {
-                log.error(NO_USERNAME_MESSAGE, oauth.getAttributes());
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Atributul 'username' lipsește");
             }
-            log.info("Activare webhook pentru utilizatorul: {}", username);
+
             User user = userRepository.findByUsername(username)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, USER_NOT_FOUND_PREFIX + username));
 
-            // Dezactivează tokenurile existente
-            List<WebhookToken> activeTokens = webhookTokenRepository.findAllByUserAndActiveTrue(user);
+            Optional<WebhookToken> existingActive = webhookTokenRepository.findByUserAndActiveTrue(user);
 
-            for (WebhookToken t : activeTokens) {
+            if (existingActive.isPresent()) {
+                WebhookToken wt = existingActive.get();
+                return ResponseEntity.ok(Map.of("token", wt.getToken()));
+            }
+
+            List<WebhookToken> oldTokens = webhookTokenRepository.findAllByUserAndActiveTrue(user);
+            for (WebhookToken t : oldTokens) {
                 t.setActive(false);
                 webhookTokenRepository.save(t);
             }
-            log.info("Dezactivated {} old webhook tokens for user {}", activeTokens.size(), username);
 
-            // Creează token nou
+
             WebhookToken wt = new WebhookToken();
             wt.setToken(UUID.randomUUID().toString());
             wt.setUser(user);
             wt.setActive(true);
-            wt.setExpiresAt(LocalDateTime.now().plusDays(1));
+            wt.setExpiresAt(null);
             webhookTokenRepository.save(wt);
-            log.info("Token webhook creat pentru utilizatorul: {}", username);
+
+            log.info("Token webhook permanent creat pentru utilizatorul: {}", username);
 
             return ResponseEntity.ok(Map.of("token", wt.getToken()));
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            log.error("Eroare neașteptată la activarea webhook-ului", e);
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Eroare internă la activarea webhook-ului", e);
+            log.error("Eroare la activarea webhook-ului", e);
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Eroare internă", e);
         }
     }
 
@@ -277,18 +277,45 @@ public class UserController {
         return ResponseEntity.noContent().build();
     }
 
-    /**
-     * GET /api/user/repos/{username}
-     * Returns the list of distinct repository names the user has given feedback on.
-     */
-    @GetMapping("/repos/{username}")
-    public ResponseEntity<List<String>> getUserRepos(@PathVariable String username) {
-        userRepository.findByUsername(username)
-                .orElseThrow(() ->
-                        new ResponseStatusException(HttpStatus.NOT_FOUND,
-                                USER_NOT_FOUND_PREFIX + username));
 
-        List<String> repos = feedbackRepository.findDistinctRepoFullNamesByUsername(username);
+
+    @GetMapping("/feedbacks")
+    public ResponseEntity<List<FeedbackDto>> getMyFeedbacks(@AuthenticationPrincipal OAuth2User oauthUser) {
+        String username = getCurrentUsername(oauthUser);
+        return ResponseEntity.ok(feedbackService.getByUser(username));
+    }
+
+    @GetMapping("/feedbacks/repos")
+    public ResponseEntity<List<String>> getMyRepositories(@AuthenticationPrincipal OAuth2User oauthUser) {
+        String username = getCurrentUsername(oauthUser);
+        List<String> repos = feedbackRepository.findDistinctRepoFullNamesByReviewedByUsername(username);
         return ResponseEntity.ok(repos);
     }
+
+    @GetMapping("/feedbacks/repo/{repoFullName}")
+    public ResponseEntity<List<FeedbackDto>> getMyFeedbacksByRepo(
+            @PathVariable String repoFullName,
+            @AuthenticationPrincipal OAuth2User oauthUser) {
+
+        String currentUsername = getCurrentUsername(oauthUser);
+
+        List<FeedbackDto> feedbacks = feedbackService.getByRepository(repoFullName)
+                .stream()
+                .filter(f -> currentUsername.equals(f.reviewedByUsername()))
+                .toList();
+
+        return ResponseEntity.ok(feedbacks);
+    }
+
+    private String getCurrentUsername(OAuth2User oauthUser) {
+        if (oauthUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No authenticated user");
+        }
+        String username = oauthUser.getAttribute(USERNAME_KEY);
+        if (username == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing 'username' attribute");
+        }
+        return username;
+    }
+
 }

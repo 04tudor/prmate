@@ -36,11 +36,8 @@ databaseChangeLog:
       file: changes/012-add-feedback-rate.sql
       relativeToChangelogFile: true
   - include:
-      file: changes/013-create-team-table.sql
+      file: changes/013-add-accestoken-and_expireAt.sql
       relativeToChangelogFile: true
   - include:
-      file: changes/014-add-password-column-team.sql
-      relativeToChangelogFile: true
-  - include:
-      file: changes/015-add-accestoken-and_expireAt.sql
+      file: changes/014-update-feedback-table.sql
       relativeToChangelogFile: true

@@ -2,7 +2,6 @@ package com.review.reviewservice.model.entity;
 
 import jakarta.persistence.*;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -65,18 +64,6 @@ public class User {
     public void setReviewAspectsList(List<String> aspects) {
         this.reviewAspects = String.join(",", aspects);
     }
-
-    @ManyToMany(mappedBy = "members")
-    @EqualsAndHashCode.Exclude
-    private Set<Team> teams = new HashSet<>();
-
-    @OneToMany(
-            mappedBy = "createdBy",
-            cascade = CascadeType.ALL,
-            orphanRemoval = true
-    )
-    @EqualsAndHashCode.Exclude
-    private Set<Team> createdTeams = new HashSet<>();
 
     @Column(name = "access_token", columnDefinition = "TEXT")
     private String accessToken;

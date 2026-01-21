@@ -57,7 +57,6 @@ public class SecurityConfig {
                         .requestMatchers("/api/feedbacks/**").authenticated()
                         .requestMatchers("/api/chat").authenticated()
                         .requestMatchers("/api/user/**").authenticated()
-                        .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "TEAM_ADMIN")
                         .anyRequest().permitAll()
                 )
                 .exceptionHandling(ex -> ex

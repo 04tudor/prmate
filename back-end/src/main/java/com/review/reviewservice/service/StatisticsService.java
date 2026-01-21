@@ -19,25 +19,19 @@ public class StatisticsService {
 
     @Transactional(readOnly = true)
     public UserStatsDto getStatsForUser(String username) {
-        int total = feedbackRepository.countByUserUsername(username);
-        Double avgLenRaw = feedbackRepository.findAvgCommentLengthByUsername(username);
+        int total = feedbackRepository.countByReviewedByUsername(username);
+        Double avgLenRaw = feedbackRepository.findAvgCommentLengthByReviewedByUsername(username);
         double avgLen = (avgLenRaw != null ? avgLenRaw : 0);
-        int repos = feedbackRepository.countDistinctReposByUsername(username);
-        LocalDateTime lastAt = feedbackRepository.findLastFeedbackAtByUsername(username);
+        int repos = feedbackRepository.countDistinctReposByReviewedByUsername(username);
+        LocalDateTime lastAt = feedbackRepository.findLastFeedbackAtByReviewedByUsername(username);
         LocalDateTime lastFeedbackAt = (lastAt != null ? lastAt : LocalDateTime.MIN);
-        Double avgRateRaw = feedbackRepository.findAvgRateByUsername(username);
+        Double avgRateRaw = feedbackRepository.findAvgRateByReviewedByUsername(username);
         double avgRate = (avgRateRaw != null ? avgRateRaw : 0);
 
         double avgRateRounded = Math.round(avgRate * 100.0) / 100.0;
         double avgLenRounded = Math.round(avgLen * 100.0) / 100.0;
 
-        return new UserStatsDto(
-                total,
-                avgLenRounded,
-                repos,
-                lastFeedbackAt,
-                avgRateRounded
-        );
+        return new UserStatsDto(total, avgLenRounded, repos, lastFeedbackAt, avgRateRounded);
     }
 
 }

@@ -15,7 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 
 @Slf4j
@@ -23,16 +25,32 @@ import java.util.List;
 public class BitbucketService {
 
     private final RestTemplate restTemplate;
-    private final BitbucketProperties properties;
     private final ObjectMapper objectMapper;
+    private final BitbucketProperties properties;
+    private final String botUsername;
+    private final String botAppPassword;
+
     @Autowired
     private OAuth2AuthorizedClientService authorizedClientService;
+
 
     @Autowired
     public BitbucketService(RestTemplate restTemplate, BitbucketProperties properties) {
         this.restTemplate = restTemplate;
         this.properties = properties;
+        this.botUsername = properties.getBot().getUsername();
+        this.botAppPassword = properties.getBot().getAppPassword();
         this.objectMapper = new ObjectMapper();
+    }
+
+    private HttpHeaders createBotAuthHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        String auth = botUsername + ":" + botAppPassword;
+        String encodedAuth = Base64.getEncoder().encodeToString(auth.getBytes(StandardCharsets.UTF_8));
+        headers.set("Authorization", "Basic " + encodedAuth);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
+        return headers;
     }
 
     private String getAccessToken(String principalName) {
@@ -51,12 +69,11 @@ public class BitbucketService {
         return headers;
     }
 
-    public List<FileData> getModifiedFiles(BitbucketWebhookPayload payload, String principalName) {
+    public List<FileData> getModifiedFiles(BitbucketWebhookPayload payload) {
         List<FileData> rawFiles = new ArrayList<>();
 
         try {
-            String accessToken = getAccessToken(principalName);
-            HttpHeaders headers = createAuthHeaders(accessToken);
+            HttpHeaders headers = createBotAuthHeaders();
 
             String diffstatHref = payload.getPullRequest().getLinks().getDiffstat().getHref();
             URI diffstatUrl = URI.create(diffstatHref);
@@ -118,33 +135,37 @@ public class BitbucketService {
                 .toList();
     }
 
-    public void postCommentToPullRequest(BitbucketWebhookPayload payload, String comment,String principalName) {
+    public void postCommentToPullRequest(BitbucketWebhookPayload payload, String comment) {
         try {
-            String accessToken = getAccessToken(principalName);
-            HttpHeaders headers = createAuthHeaders(accessToken);
-            String commentUrl = String.format("https://api.bitbucket.org/2.0/repositories/%s/pullrequests/%s/comments",
-                    payload.getRepository().getFullName(), payload.getPullRequest().getId());
+            HttpHeaders headers = createBotAuthHeaders();
 
-            ObjectNode commentPayload = objectMapper.createObjectNode();
+            String commentUrl = String.format(
+                    "%s/repositories/%s/pullrequests/%s/comments",
+                    properties.getApiUrl(),
+                    payload.getRepository().getFullName(),
+                    payload.getPullRequest().getId()
+            );
+
+            ObjectNode payloadNode = objectMapper.createObjectNode();
             ObjectNode contentNode = objectMapper.createObjectNode();
             contentNode.put("raw", comment);
-            commentPayload.set("content", contentNode);
+            payloadNode.set("content", contentNode);
 
-            String commentPayloadString = objectMapper.writeValueAsString(commentPayload);
-            log.info("Bitbucket comment payload: {}", commentPayloadString);
-
-            HttpEntity<String> entity = new HttpEntity<>(commentPayloadString, headers);
+            HttpEntity<String> entity = new HttpEntity<>(
+                    objectMapper.writeValueAsString(payloadNode), headers);
 
             restTemplate.exchange(commentUrl, HttpMethod.POST, entity, String.class);
+
+            log.info("Comentariu general postat cu succes de bot pe PR #{}",
+                    payload.getPullRequest().getId());
         } catch (Exception e) {
-            log.error("Error posting comment to PR: {}", e.getMessage(), e);
+            log.error("Eroare la postarea comentariului general cu bot-ul", e);
         }
     }
 
-    public void postInlineCommentToPullRequest(BitbucketWebhookPayload payload, InlineComment inlineComment,String principalName) {
+    public void postInlineCommentToPullRequest(BitbucketWebhookPayload payload, InlineComment inlineComment) {
         try {
-            String accessToken = getAccessToken(principalName);
-            HttpHeaders headers = createAuthHeaders(accessToken);
+            HttpHeaders headers = createBotAuthHeaders();
 
             String commentUrl = String.format("https://api.bitbucket.org/2.0/repositories/%s/pullrequests/%s/comments",
                     payload.getRepository().getFullName(), payload.getPullRequest().getId());
@@ -165,7 +186,7 @@ public class BitbucketService {
             HttpEntity<String> entity = new HttpEntity<>(commentPayloadString, headers);
             restTemplate.exchange(commentUrl, HttpMethod.POST, entity, String.class);
         } catch (Exception e) {
-            log.error("Error posting inline comment to PR at {}:{}: {}",
+            log.error("Error posting inline comment with bot to PR at {}:{}: {}",
                     inlineComment.getPath(), inlineComment.getLineNumber(), e.getMessage(), e);
         }
     }

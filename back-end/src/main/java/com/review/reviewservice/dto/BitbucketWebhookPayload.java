@@ -5,6 +5,8 @@ import lombok.Data;
 
 @Data
 public class BitbucketWebhookPayload {
+    @JsonProperty("eventKey")
+    private String eventKey;
 
     @JsonProperty("pullrequest")
     private PullRequest pullRequest;

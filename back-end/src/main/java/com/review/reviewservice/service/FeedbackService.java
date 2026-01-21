@@ -2,7 +2,6 @@ package com.review.reviewservice.service;
 
 import com.review.reviewservice.dto.FeedbackDto;
 import com.review.reviewservice.model.entity.Feedback;
-import com.review.reviewservice.model.entity.User;
 import com.review.reviewservice.model.repository.FeedbackRepository;
 import com.review.reviewservice.model.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +26,34 @@ public class FeedbackService {
                 .map(this::toDto)
                 .toList();
     }
+    public List<FeedbackDto> getByUser(String username) {
+        return feedbackRepository.findByReviewedByUsername(username).stream()
+                .map(this::toDto)
+                .toList();
+    }
+    public List<FeedbackDto> getByRepository(String repoFullName) {
+        return feedbackRepository.findByRepoFullName(repoFullName).stream()
+                .map(this::toDto)
+                .toList();
+    }
+
+    public List<FeedbackDto> getByPrAuthorUsername(String prAuthorUsername) {
+        return feedbackRepository.findByPrAuthorUsername(prAuthorUsername).stream()
+                .map(this::toDto)
+                .toList();
+    }
+    public List<FeedbackDto> getByRepositoryAndPrAuthor(String repoFullName, String prAuthorUsername) {
+        return feedbackRepository.findByRepoFullNameAndPrAuthorUsername(repoFullName, prAuthorUsername)
+                .stream()
+                .map(this::toDto)
+                .toList();
+    }
+
+    public List<FeedbackDto> getByPr(Long prId) {
+        return feedbackRepository.findByPrId(prId).stream()
+                .map(this::toDto)
+                .toList();
+    }
 
     public void deleteById(Long id) {
         Optional<Feedback> existing = feedbackRepository.findById(id);
@@ -37,31 +64,26 @@ public class FeedbackService {
         }
     }
 
-    public FeedbackDto save(Long prId, String uuid, String comment, String model, String repoFullName, int rate) {
-        User user = userRepository.findByBitbucketUuid(uuid)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + uuid));
-
-        Feedback f = new Feedback();
-        f.setPrId(prId);
-        f.setComment(comment);
-        f.setModel(model);
-        f.setRepoFullName(repoFullName);
-        f.setUser(user);
-        f.setRate(rate);
-        return toDto(feedbackRepository.save(f));
-    }
-
-
-    public List<FeedbackDto> getByPr(Long prId) {
-        return feedbackRepository.findByPrId(prId).stream()
-                .map(this::toDto)
-                .toList();
-    }
-
-    public List<FeedbackDto> getByUser(String username) {
-        return feedbackRepository.findByUserUsername(username).stream()
-                .map(this::toDto)
-                .toList();
+    public FeedbackDto save(
+            Long prId,
+            String repoFullName,
+            String comment,
+            String model,
+            String prAuthorUuid,
+            String prAuthorUsername,
+            String reviewedByUsername,
+            int rate
+    ) {
+        Feedback feedback = new Feedback();
+        feedback.setPrId(prId);
+        feedback.setRepoFullName(repoFullName);
+        feedback.setComment(comment);
+        feedback.setModel(model);
+        feedback.setPrAuthorUuid(prAuthorUuid);
+        feedback.setPrAuthorUsername(prAuthorUsername);
+        feedback.setReviewedByUsername(reviewedByUsername);
+        feedback.setRate(rate);
+        return toDto(feedbackRepository.save(feedback));
     }
 
     private FeedbackDto toDto(Feedback f) {
@@ -72,8 +94,9 @@ public class FeedbackService {
                 f.getComment(),
                 f.getModel(),
                 f.getCreatedAt(),
-                f.getUser().getId(),
-                f.getUser().getUsername(),
+                f.getPrAuthorUuid(),
+                f.getPrAuthorUsername(),
+                f.getReviewedByUsername(),
                 f.getRate()
         );
     }

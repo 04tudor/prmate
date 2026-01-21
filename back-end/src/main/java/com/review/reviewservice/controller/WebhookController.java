@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -57,31 +58,53 @@ public class WebhookController {
             @RequestBody BitbucketWebhookPayload payload) {
 
         WebhookToken wt = webhookTokenRepository.findByTokenAndActiveTrue(token)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Token inactive or not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Token invalid sau inactiv"));
 
-        if (wt.getExpiresAt() != null && wt.getExpiresAt().isBefore(LocalDateTime.now()))
-            throw new ResponseStatusException(HttpStatus.GONE, "Token expired");
 
-        String uuid = payload.getPullRequest().getAuthor().getUuid();
-        User user = userRepository.findByBitbucketUuid(uuid)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found: " + uuid));
+        if (payload == null || payload.getPullRequest() == null) {
+            log.warn("Webhook ignorat: payload null sau lipsă pullRequest");
+            return ResponseEntity.ok("Ignored - missing pullRequest or invalid payload");
+        }
 
-        String username = user.getUsername();
-        AiModel aiModel = user.getAiModel();
-        String aiName = (aiModel != null) ? aiModel.getAi() : null;
-        String modelName = (aiModel != null) ? aiModel.getModel() : null;
+
+        BitbucketWebhookPayload.PullRequest pr = payload.getPullRequest();
+
+
+        BitbucketWebhookPayload.Author author = pr.getAuthor();
+        String authorUuid = (author != null) ? author.getUuid() : null;
+        String authorDisplayName = (author != null)
+                ? Optional.ofNullable(author.getDisplayName()).orElse("Unknown Author")
+                : "Unknown Author";
+
+        if (authorUuid == null) {
+            log.warn("Autor lipsă în PR #{} - continuăm cu fallback", pr.getId());
+        }
+
+
+        User configUser = wt.getUser();
+        String configUsername = configUser.getUsername();
+
+        AiModel aiModel = configUser.getAiModel();
+        String ai = Optional.ofNullable(aiModel)
+                .map(AiModel::getAi)
+                .map(String::toLowerCase)
+                .orElse("chatgpt");
+
+        String model = Optional.ofNullable(aiModel)
+                .map(AiModel::getModel)
+                .orElse("gpt-4o-mini");
 
 
         ResponseEntity<String> fastResponse = ResponseEntity.ok("Webhook received – processing async");
 
         CompletableFuture.runAsync(() -> {
             try {
-                processReview(payload, user, username, aiName, modelName);
+                processReview(payload, configUser, configUsername, ai, model, authorDisplayName, authorUuid);
             } catch (Exception e) {
-                log.error("Async processing failed for PR #{}", payload.getPullRequest().getId(), e);
+                log.error("Eroare procesare async PR #{}: {}", pr.getId(), e.getMessage(), e);
                 messagingTemplate.convertAndSend(
-                        WEBSOCKET_DESTINATION + username,
-                        Map.of(STAGE_PREFIX, "Error", "error", e.getMessage())
+                        WEBSOCKET_DESTINATION + configUsername,
+                        Map.of("stage", "Error", "error", e.getMessage())
                 );
             }
         });
@@ -89,62 +112,88 @@ public class WebhookController {
         return fastResponse;
     }
 
-    private void processReview(BitbucketWebhookPayload payload, User user, String username,
-                               String aiName, String modelName) {
+    private void processReview(BitbucketWebhookPayload payload, User configUser, String configUsername,
+                               String ai, String model, String authorDisplayName, String authorUuid) {
         messagingTemplate.convertAndSend(
-                WEBSOCKET_DESTINATION + username,
+                WEBSOCKET_DESTINATION + configUsername,
                 Map.of(STAGE_PREFIX, "Processing PR")
         );
 
-        List<FileData> fetchedFiles = bitbucketService.getModifiedFiles(payload,username);
+        List<FileData> fetchedFiles = bitbucketService.getModifiedFiles(payload);
 
         messagingTemplate.convertAndSend(
-                WEBSOCKET_DESTINATION + username,
+                WEBSOCKET_DESTINATION + configUsername,
                 Map.of(STAGE_PREFIX, "Files fetched")
         );
 
-        String ai = Optional.ofNullable(aiName)
-                .map(String::toLowerCase)
-                .orElse("ChatGPT");
-        String model = Optional.ofNullable(modelName)
-                .orElse("gpt-4o");
-
         messagingTemplate.convertAndSend(
-                WEBSOCKET_DESTINATION + username,
+                WEBSOCKET_DESTINATION + configUsername,
                 Map.of(STAGE_PREFIX, "AI Code Analysis")
         );
 
-        List<String> aspects = user.getReviewAspectsList();
+        List<String> aspects = configUser.getReviewAspectsList();
         CodeReviewService.ReviewResult reviewResult = codeReviewService.reviewFiles(fetchedFiles, ai, model, aspects);
-        String feedback = reviewResult.getGeneralFeedback();
 
-        if (feedback != null && !feedback.trim().isEmpty()) {
+        String pureFeedback = reviewResult.getGeneralFeedback();
+
+        if (pureFeedback != null && !pureFeedback.trim().isEmpty()) {
             Long prId = payload.getPullRequest().getId();
             String repoFullName = payload.getRepository().getFullName();
-            int rate = extractRate(feedback);
+            int rate = extractRate(pureFeedback);
+
+            LocalDateTime now = LocalDateTime.now();
+            String formattedTime = now.format(DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm 'EET'"));
+
+            String displayHeader = String.format("""
+                    **AI Code Review Automat**  
+                    Pentru: **@%s**  
+                    Generat la: %s  
+                    Model: %s (%s)
+                    
+                    ---
+                    """,
+                    authorDisplayName,
+                    formattedTime,
+                    ai.toUpperCase(),
+                    model
+            );
+
+            String commentToPost = displayHeader + pureFeedback;
 
             messagingTemplate.convertAndSend(
-                    WEBSOCKET_DESTINATION + username,
+                    WEBSOCKET_DESTINATION + configUsername,
                     Map.of(STAGE_PREFIX, "Posting general feedback")
             );
-            bitbucketService.postCommentToPullRequest(payload, feedback,username);
+
+            bitbucketService.postCommentToPullRequest(payload, commentToPost);
 
             messagingTemplate.convertAndSend(
-                    WEBSOCKET_DESTINATION + username,
+                    WEBSOCKET_DESTINATION + configUsername,
                     Map.of(STAGE_PREFIX, "Posting inline comments")
             );
+
             for (InlineComment inlineComment : reviewResult.getInlineComments()) {
-                bitbucketService.postInlineCommentToPullRequest(payload, inlineComment,username);
+                bitbucketService.postInlineCommentToPullRequest(payload, inlineComment);
             }
 
             messagingTemplate.convertAndSend(
-                    WEBSOCKET_DESTINATION + username,
+                    WEBSOCKET_DESTINATION + configUsername,
                     Map.of(STAGE_PREFIX, "Saving feedback")
             );
-            feedbackService.save(prId, user.getBitbucketUuid(), feedback, model, repoFullName, rate);
+
+            feedbackService.save(
+                    prId,
+                    repoFullName,
+                    pureFeedback,
+                    model,
+                    authorUuid,
+                    authorDisplayName,
+                    configUsername,
+                    rate
+            );
 
             messagingTemplate.convertAndSend(
-                    WEBSOCKET_DESTINATION + username,
+                    WEBSOCKET_DESTINATION + configUsername,
                     Map.of(STAGE_PREFIX, "Done", "status", "done", "prId", prId)
             );
         } else {

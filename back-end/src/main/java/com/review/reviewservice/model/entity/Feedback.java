@@ -27,9 +27,14 @@ public class Feedback {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
+    @Column(name = "pr_author_uuid", length = 100)
+    private String prAuthorUuid;
+
+    @Column(name = "pr_author_username", length = 100)
+    private String prAuthorUsername;
+
+    @Column(name = "reviewed_by_username", length = 100)
+    private String reviewedByUsername;     // username-ul admin-ului care furnizează config AI
 
     @Column(name = "rate", nullable = false)
     private int rate;

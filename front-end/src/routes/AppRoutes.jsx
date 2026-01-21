@@ -2,7 +2,6 @@ import { BrowserRouter as Router,Routes,Route } from 'react-router-dom';
 import LoginPage from '../pages/LoginPage';
 import HomePage from '../pages/HomePage';
 import UserPage from '../pages/UserPage';
-import AdminPage from '../pages/AdminPage';
 import CreatePrPage from '../pages/CreatePrPage';
 import {useEffect} from "react";
 
@@ -19,7 +18,6 @@ function AppRoutes(){
                 <Route path="/" element={<HomePage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/user" element={<UserPage />} />
-                <Route path="/admin" element={<AdminPage />} />
                 <Route path="/create-pr" element={<CreatePrPage />} />
             </Routes>
         </Router>

@@ -9,7 +9,8 @@ public record FeedbackDto(
         String comment,
         String model,
         LocalDateTime createdAt,
-        Long userId,
-        String username,
+        String prAuthorUuid,
+        String prAuthorUsername,
+         String reviewedByUsername,
         int rate
 ) {}
