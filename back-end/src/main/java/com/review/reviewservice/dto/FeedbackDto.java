@@ -4,13 +4,14 @@ import java.time.LocalDateTime;
 
 public record FeedbackDto(
         Long id,
-        String repoFullName,
+        RepositoryDetailsDto repository,
         Long prId,
         String comment,
         String model,
         LocalDateTime createdAt,
         String prAuthorUuid,
         String prAuthorUsername,
-         String reviewedByUsername,
+        String reviewedByUsername,
         int rate
-) {}
+) {
+}

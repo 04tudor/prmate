@@ -22,40 +22,65 @@ export async function getUserInfo() {
   return handleResponse(response, 'Nu s-au putut obține datele utilizatorului');
 }
 
+export async function updateAiPreference(ai, model) {
+  const params = new URLSearchParams({ ai, model });
+  const response = await fetch(
+      `${process.env.REACT_APP_BACKEND_URL}/api/user/ai?${params}`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      }
+  );
+  return handleResponse(response, 'Nu s-a putut actualiza preferința AI');
+}
+
 
 export async function getMyFeedbacks() {
-  const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/api/user/feedbacks`, {
-    credentials: 'include'
-  });
+  const response = await fetch(
+      `${process.env.REACT_APP_BACKEND_URL}/api/user/feedbacks`,
+      {
+        credentials: 'include'
+      }
+  );
   return handleResponse(response, 'Nu s-au putut încărca feedback-urile tale');
 }
 
 
 export async function getMyRepositories() {
-  const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/api/user/feedbacks/repos`, {
-    credentials: 'include'
-  });
+  const response = await fetch(
+      `${process.env.REACT_APP_BACKEND_URL}/api/user/repositories`,
+      {
+        credentials: 'include'
+      }
+  );
   return handleResponse(response, 'Nu s-au putut încărca repository-urile tale');
 }
 
 
 export async function getMyFeedbacksByRepo(repoFullName) {
   const response = await fetch(
-      `${process.env.REACT_APP_BACKEND_URL}/api/user/feedbacks/repo/${encodeURIComponent(repoFullName)}`,
-      { credentials: 'include' }
+      `${process.env.REACT_APP_BACKEND_URL}/api/user/my-feedbacks/repo/${encodeURIComponent(repoFullName)}`,
+      {
+        credentials: 'include'
+      }
   );
-  return handleResponse(response, `Nu s-au putut încărca feedback-urile pentru ${repoFullName}`);
+  return handleResponse(
+      response,
+      `Nu s-au putut încărca feedback-urile pentru ${repoFullName}`
+  );
 }
 
 
-
 export async function enableWebhookToken() {
-  const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/api/user/webhook-token`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' }
-  });
-
+  const response = await fetch(
+      `${process.env.REACT_APP_BACKEND_URL}/api/user/webhook-token`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      }
+  );
   const data = await handleResponse(response, 'Nu s-a putut activa webhook-ul');
   console.log('Webhook token activat:', data);
   return data;
@@ -63,34 +88,34 @@ export async function enableWebhookToken() {
 
 
 export async function disableWebhookToken() {
-  const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/api/user/webhook-token`, {
-    method: 'DELETE',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' }
-  });
-
+  const response = await fetch(
+      `${process.env.REACT_APP_BACKEND_URL}/api/user/webhook-token`,
+      {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      }
+  );
   await handleResponse(response, 'Nu s-a putut dezactiva webhook-ul');
   console.log('Webhook token dezactivat cu succes');
-  return true; // sau void, depinde de ce ai nevoie
-}
-
-
-
-export async function getUserReviewAspects(username) {
-  const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/api/user/${username}/aspects`, {
-    credentials: 'include'
-  });
-  return handleResponse(response, 'Nu s-au putut încărca aspectele de review');
-}
-
-export async function updateUserReviewAspects(username, aspects) {
-  const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/api/user/${username}/aspects`, {
-    method: 'PUT',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(aspects)
-  });
-
-  await handleResponse(response, 'Nu s-au putut actualiza aspectele de review');
   return true;
+}
+export async function getActiveWebhookToken() {
+  const response = await fetch(
+      `${process.env.REACT_APP_BACKEND_URL}/api/user/webhook-token`,
+      {
+        credentials: 'include'
+      }
+  );
+  return handleResponse(response, 'Nu s-a putut obține webhook token-ul');
+}
+
+export async function logoutUser() {
+    const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+    });
+
+    return handleResponse(response, 'Nu s-a putut deconecta utilizatorul');
 }

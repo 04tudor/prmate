@@ -10,5 +10,7 @@ import java.util.Optional;
 public interface WebhookTokenRepository extends JpaRepository<WebhookToken, Long> {
     Optional<WebhookToken> findByUserAndActiveTrue(User user);
     Optional<WebhookToken> findByTokenAndActiveTrue(String token);
-    List<WebhookToken> findAllByUserAndActiveTrue(User user);
+    List<WebhookToken> findAllByUserAndActiveFalse(User user);
+    List<WebhookToken> findAllByUser(User user);
+    Optional<WebhookToken> findByUserAndToken(User user, String token);
 }

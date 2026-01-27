@@ -1,6 +1,7 @@
 package com.review.reviewservice.model.repository;
 
 import com.review.reviewservice.model.entity.Feedback;
+import com.review.reviewservice.model.entity.RepositoryEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,9 +18,13 @@ public interface FeedbackRepository extends JpaRepository<Feedback, Long> {
 
     List<Feedback> findByPrAuthorUsername(String prAuthorUsername);
 
+    List<Feedback> findByRepoFullNameAndReviewedByUsername(String repoFullName, String reviewedByUsername);
+
     List<Feedback> findByReviewedByUsername(String reviewedByUsername);
 
     List<Feedback> findByRepoFullNameAndPrAuthorUsername(String repoFullName,String prAuthorUsername );
+
+    void deleteAllByRepository(RepositoryEntity repository);
 
     int countByReviewedByUsername(String reviewedByUsername);
 
@@ -38,4 +43,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, Long> {
 
     @Query("SELECT DISTINCT f.repoFullName FROM Feedback f WHERE f.reviewedByUsername = :username")
     List<String> findDistinctRepoFullNamesByReviewedByUsername(@Param("username") String username);
+
+
 }

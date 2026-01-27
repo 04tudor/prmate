@@ -3,11 +3,9 @@ package com.review.reviewservice.model.entity;
 import jakarta.persistence.*;
 import lombok.Data;
 
-import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
+
 
 @Data
 @Entity
@@ -15,7 +13,7 @@ import java.util.Set;
 public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private long id;
+    private Long id;
 
     @Column(nullable = false, unique = true)
     private String username;
@@ -32,7 +30,7 @@ public class User {
     @Column
     private String avatar;
 
-    private boolean enabled;
+    private boolean enabled = true;
 
     @ManyToMany
     @JoinTable(
@@ -43,31 +41,9 @@ public class User {
     private Set<Role> roles = new HashSet<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "ai_model_id")
-    private AiModel aiModel;
+    @JoinColumn(name = "preferred_ai_model_id")
+    private AiModel preferredAiModel;
 
-    @Column(name = "review_aspects", columnDefinition = "TEXT", nullable = false)
-    private String reviewAspects =
-            "Summary,Syntax & Style,Correctness & Logic,Potential Bugs,"
-                    + "Security Considerations,Performance & Scalability,Maintainability & Readability,"
-                    + "Documentation & Comments,Best Practices & Design Principles,Recommendations";
-
-    /** Helper: get as List<String> */
-    public List<String> getReviewAspectsList() {
-        return Arrays.stream(reviewAspects.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .toList();
-    }
-
-    /** Helper: store from List<String> */
-    public void setReviewAspectsList(List<String> aspects) {
-        this.reviewAspects = String.join(",", aspects);
-    }
-
-    @Column(name = "access_token", columnDefinition = "TEXT")
-    private String accessToken;
-
-    @Column(name = "token_expires_at")
-    private LocalDateTime tokenExpiresAt;
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Set<RepositoryEntity> repositories = new HashSet<>();
 }

@@ -1,0 +1,26 @@
+<configuration scan="true">
+    <!--  Load file path from application.properties  -->
+    <springProperty scope="context" name="LOG_PATH" source="logging.file.name"/>
+    <!--  Generate timestamp inside Logback  -->
+    <timestamp key="STARTUP_TS" datePattern="yyyy-MM-dd_HH-mm"/>
+    <!--  Compose final log file  -->
+    <property name="LOG_FILE" value="${LOG_PATH}-${STARTUP_TS}.log"/>
+    <appender name="FILE" class="ch.qos.logback.core.FileAppender">
+        <file>${LOG_FILE}</file>
+        <append>false</append>
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
+            <pattern>
+                %d{HH:mm:ss.SSS} [%thread] %highlight(%-5level){FATAL=red bold, ERROR=red, WARN=yellow bold, INFO=green, DEBUG=blue, TRACE=cyan} %logger{36} - %msg%n
+            </pattern>
+        </encoder>
+    </appender>
+    <root level="INFO">
+        <appender-ref ref="FILE"/>
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

@@ -1,10 +1,10 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Container, Card } from 'react-bootstrap';
 import { useNavigate, Link } from 'react-router-dom';
-import { FaInfoCircle, FaLink, FaCheck, FaSave, FaSun, FaMoon, FaCaretDown, FaCheckCircle } from 'react-icons/fa';
-import { getUserInfo } from '../api/user';
+import { FaInfoCircle, FaLink, FaCheck, FaSave, FaSun, FaMoon, FaCaretDown } from 'react-icons/fa';
+import {getActiveWebhookToken, getUserInfo, logoutUser} from '../api/user';
 import { useTheme } from '../contexts/ThemeContext';
-
+import { SunMoon, Settings as SettingsIcon, LogOut } from "lucide-react";
 export default function CreatePrPage() {
   const [user, setUser] = useState(null);
   const [webhookToken, setWebhookToken] = useState(null);
@@ -18,7 +18,6 @@ export default function CreatePrPage() {
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
 
-  // Fetch user data and webhook token
   useEffect(() => {
     if (didFetchRef.current) return;
     didFetchRef.current = true;
@@ -31,20 +30,11 @@ export default function CreatePrPage() {
         }
         setUser(userData);
 
-        // Fetch webhook token
         try {
-          const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/api/user/webhook-token`, {
-            method: 'GET',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' }
-          });
-          if (response.ok) {
-            const data = await response.json();
-            setWebhookToken(data.token);
-          } else {
-            setWebhookToken(null);
-          }
+          const data = await getActiveWebhookToken();
+          setWebhookToken(data.token || null);
         } catch (tokenErr) {
+          console.error("Eroare webhook token:", tokenErr);
           setWebhookToken(null);
         }
       } catch (err) {
@@ -52,7 +42,7 @@ export default function CreatePrPage() {
           message: err.message,
           status: err.status
         });
-        setError('You are not logged in. Please log in or sign up to access this page.');
+        setError('Please log in to access this page.');
       } finally {
         setLoading(false);
       }
@@ -90,26 +80,16 @@ export default function CreatePrPage() {
     };
   }, []);
 
-  // Handle logout
   const handleLogout = async () => {
     try {
-      const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/logout`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' }
-      });
-      if (!response.ok) {
-        throw new Error(`Logout request failed: ${response.status} - ${await response.text()}`);
-      }
-    } catch (err) {
-      console.error('Logout error:', err);
-      setError('Failed to log out. Please try again.');
-      return;
-    } finally {
+      await logoutUser();
       setUser(null);
       setWebhookToken(null);
       document.cookie = 'JSESSIONID=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
       navigate('/');
+    } catch (err) {
+      console.error('Logout error:', err);
+      setError('Failed to log out. Please try again.');
     }
   };
 
@@ -129,7 +109,6 @@ export default function CreatePrPage() {
     }
   };
 
-  const handleSwitchToAdmin = () => navigate('/admin');
   const handleToggleTheme = () => setThemeOptionsOpen(!themeOptionsOpen);
   const handleThemeSelect = (selectedTheme) => {
     setTheme(selectedTheme);
@@ -208,60 +187,73 @@ export default function CreatePrPage() {
               <img src={user.avatar} alt="Avatar" className="w-10 h-10 rounded-full object-cover" />
             ) : (
               <div className={`w-10 h-10 ${theme === 'light' ? 'bg-blue-600' : 'bg-purple-600'} text-white rounded-full flex items-center justify-center text-lg`}>
-                {user.name[0]}
+                {user?.name?.[0] || '?'}
               </div>
             )}
             <FaCaretDown className={theme === 'light' ? 'text-black' : 'text-white'} />
           </div>
           {dropdownOpen && (
-            <div className={`absolute right-0 mt-2 w-48 ${theme === 'light' ? 'bg-white/90' : 'bg-black/80'} border border-${theme === 'light' ? 'black/10' : 'white/10'} rounded-lg shadow-lg z-50`}>
-              {user?.roles?.includes('ROLE_ADMIN' && 'ROLE_TEAM_ADMIN') && (
+              <div className={`absolute right-0 mt-2 w-48 ${theme === 'light' ? 'bg-white/90' : 'bg-black/80'} border border-${theme === 'light' ? 'black/10' : 'white/10'} rounded-lg shadow-lg z-50 overflow-hidden`}>
+
                 <button
-                  onClick={() => { handleSwitchToAdmin(); setDropdownOpen(false); }}
-                  className={`w-full text-left px-4 py-2 ${theme === 'light' ? 'text-black hover:bg-blue-100' : 'text-white hover:bg-purple-600'} rounded-t-lg`}
+                    onClick={handleToggleTheme}
+                    className={`w-full flex items-center gap-2 text-left px-4 py-2 rounded-t-lg ${theme === 'light' ? 'text-black hover:bg-blue-100' : 'text-white hover:bg-purple-600'}`}
                 >
-                  Switch to Admin
+                  <SunMoon size={16} />
+                  Theme
                 </button>
-              )}
-              <button
-                onClick={handleToggleTheme}
-                className={`w-full text-left px-4 py-2 ${theme === 'light' ? 'text-black hover:bg-blue-100' : 'text-white hover:bg-purple-600'} ${!user?.roles?.includes('ROLE_ADMIN') ? 'rounded-t-lg' : ''}`}
-              >
-                Theme
-              </button>
-              {themeOptionsOpen && (
-                <div className="pl-4 py-2">
-                  <label className="flex items-center cursor-pointer">
-                    <input
-                      type="radio"
-                      name="theme"
-                      checked={theme === 'light'}
-                      onChange={() => handleThemeSelect('light')}
-                      className="mr-2"
-                    />
-                    <FaSun className="mr-2 text-yellow-400" />
-                    Light
-                  </label>
-                  <label className="flex items-center mt-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="theme"
-                      checked={theme === 'dark'}
-                      onChange={() => handleThemeSelect('dark')}
-                      className="mr-2"
-                    />
-                    <FaMoon className="mr-2 text-gray-300" />
-                    Dark
-                  </label>
-                </div>
-              )}
-              <button
-                onClick={() => { handleLogout(); setDropdownOpen(false); }}
-                className={`w-full text-left px-4 py-2 ${theme === 'light' ? 'text-black hover:bg-blue-100' : 'text-white hover:bg-purple-600'} rounded-b-lg`}
-              >
-                Logout
-              </button>
-            </div>
+
+                {themeOptionsOpen && (
+                    <div className={`px-4 py-2 ${theme === 'light' ? 'bg-blue-50' : 'bg-gray-900'}`}>
+                      <label className="flex items-center cursor-pointer py-1">
+                        <input
+                            type="radio"
+                            name="theme"
+                            checked={theme === 'light'}
+                            onChange={() => handleThemeSelect('light')}
+                            className="mr-2 accent-blue-600"
+                        />
+                        <FaSun className="mr-2 text-yellow-400" />
+                        Light
+                      </label>
+                      <label className="flex items-center cursor-pointer py-1">
+                        <input
+                            type="radio"
+                            name="theme"
+                            checked={theme === 'dark'}
+                            onChange={() => handleThemeSelect('dark')}
+                            className="mr-2 accent-purple-600"
+                        />
+                        <FaMoon className="mr-2 text-gray-300" />
+                        Dark
+                      </label>
+                    </div>
+                )}
+
+                {/* Settings */}
+                <button
+                    onClick={() => {
+                      navigate("/settings");
+                      setDropdownOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2 text-left px-4 py-2 ${theme === 'light' ? 'text-black hover:bg-blue-100' : 'text-white hover:bg-purple-600'}`}
+                >
+                  <SettingsIcon size={16} />
+                  Settings
+                </button>
+
+                {/* Logout */}
+                <button
+                    onClick={() => {
+                      handleLogout();
+                      setDropdownOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2 text-left px-4 py-2 ${theme === 'light' ? 'text-black hover:bg-blue-100' : 'text-white hover:bg-purple-600'} border-t border-${theme === 'light' ? 'gray-200' : 'gray-700'}`}
+                >
+                  <LogOut size={16} />
+                  Logout
+                </button>
+              </div>
           )}
         </div>
       </nav>
@@ -301,8 +293,8 @@ export default function CreatePrPage() {
                     ) : (
                       <span>
                         <span className={theme === 'light' ? 'text-red-600' : 'text-red-400'}>Webhook inactive. </span>
-                        <Link to="/user" className={`underline ${theme === 'light' ? 'text-blue-600 hover:text-blue-500' : 'text-purple-400 hover:text-purple-300'}`}>
-                          Activate the webhook on the user page.
+                        <Link to="/settings" className={`underline ${theme === 'light' ? 'text-blue-600 hover:text-blue-500' : 'text-purple-400 hover:text-purple-300'}`}>
+                          Activate the webhook on the Settings page.
                         </Link>
                       </span>
                     )}

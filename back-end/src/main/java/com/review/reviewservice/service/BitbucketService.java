@@ -1,87 +1,113 @@
 package com.review.reviewservice.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.config.BitbucketProperties;
-import com.review.reviewservice.Constants.ReviewConstants;
+import com.review.reviewservice.constants.ReviewConstants;
 import com.review.reviewservice.dto.*;
-import com.review.reviewservice.exceptions.OAuth2TokenNotFoundException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
+import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class BitbucketService {
 
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
     private final BitbucketProperties properties;
-    private final String botUsername;
-    private final String botAppPassword;
+    private final OAuth2AuthorizedClientManager authorizedClientManager;
 
-    @Autowired
-    private OAuth2AuthorizedClientService authorizedClientService;
+    private String getFreshAccessToken(String username) {
+        OAuth2AuthorizeRequest authorizeRequest = OAuth2AuthorizeRequest
+                .withClientRegistrationId("bitbucket-login")  // must match your client.registration.bitbucket in yml
+                .principal(username)                    // matches principal_name in oauth2_authorized_client table
+                .build();
 
+        OAuth2AuthorizedClient authorizedClient = authorizedClientManager.authorize(authorizeRequest);
 
-    @Autowired
-    public BitbucketService(RestTemplate restTemplate, BitbucketProperties properties) {
-        this.restTemplate = restTemplate;
-        this.properties = properties;
-        this.botUsername = properties.getBot().getUsername();
-        this.botAppPassword = properties.getBot().getAppPassword();
-        this.objectMapper = new ObjectMapper();
-    }
-
-    private HttpHeaders createBotAuthHeaders() {
-        HttpHeaders headers = new HttpHeaders();
-        String auth = botUsername + ":" + botAppPassword;
-        String encodedAuth = Base64.getEncoder().encodeToString(auth.getBytes(StandardCharsets.UTF_8));
-        headers.set("Authorization", "Basic " + encodedAuth);
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
-        return headers;
-    }
-
-    private String getAccessToken(String principalName) {
-        OAuth2AuthorizedClient client = authorizedClientService.loadAuthorizedClient("bitbucket-login", principalName);
-        if (client == null || client.getAccessToken() == null) {
-            throw new OAuth2TokenNotFoundException("OAuth2 token not found for user: " + principalName);
+        if (authorizedClient == null || authorizedClient.getAccessToken() == null) {
+            throw new IllegalStateException("No valid Bitbucket token for user: " + username);
         }
-        return client.getAccessToken().getTokenValue();
-    }
 
+        // If token was expired, Spring already refreshed it using the stored refresh_token
+        return authorizedClient.getAccessToken().getTokenValue();
+    }
 
     private HttpHeaders createAuthHeaders(String accessToken) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(accessToken);
         headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
         return headers;
     }
 
-    public List<FileData> getModifiedFiles(BitbucketWebhookPayload payload) {
+    public List<RepositoryPermissionDto> getUserRepositoryPermissions(String username) {
+        List<RepositoryPermissionDto> repos = new ArrayList<>();
+        String url = properties.getApiUrl() + "/user/permissions/repositories?pagelen=100";
+
+        String accessToken = getFreshAccessToken(username);
+        HttpHeaders headers = createAuthHeaders(accessToken);
+        HttpEntity<Void> request = new HttpEntity<>(headers);
+
+        try {
+            while (url != null) {
+                ResponseEntity<String> response = restTemplate.exchange(
+                        url, HttpMethod.GET, request, String.class);
+
+                JsonNode root = objectMapper.readTree(response.getBody());
+                JsonNode values = root.path("values");
+
+                if (values.isArray()) {
+                    for (JsonNode val : values) {
+                        JsonNode repoNode = val.path("repository");
+                        if (!repoNode.isMissingNode()) {
+                            repos.add(new RepositoryPermissionDto(
+                                    repoNode.path("full_name").asText(),
+                                    repoNode.path("uuid").asText(),
+                                    repoNode.path("name").asText(),
+                                    val.path("permission").asText()
+                            ));
+                        }
+                    }
+                }
+
+                url = root.hasNonNull("next") ? root.path("next").asText(null) : null;
+            }
+        } catch (Exception e) {
+            log.error("Failed to fetch repository permissions for {}: {}", username, e.getMessage(), e);
+            throw new RuntimeException("Failed to fetch user repository permissions", e);
+        }
+
+        return repos;
+    }
+
+    public List<FileData> getModifiedFiles(BitbucketWebhookPayload payload, String username) {
+        String accessToken = getFreshAccessToken(username);
+        HttpHeaders headers = createAuthHeaders(accessToken);
+
         List<FileData> rawFiles = new ArrayList<>();
 
         try {
-            HttpHeaders headers = createBotAuthHeaders();
-
             String diffstatHref = payload.getPullRequest().getLinks().getDiffstat().getHref();
             URI diffstatUrl = URI.create(diffstatHref);
             HttpEntity<Void> request = new HttpEntity<>(headers);
 
             ResponseEntity<DiffstatResponse> response = restTemplate.exchange(
-                    diffstatUrl, HttpMethod.GET, request, DiffstatResponse.class
-            );
+                    diffstatUrl, HttpMethod.GET, request, DiffstatResponse.class);
 
             if (response.getBody() != null && response.getBody().getValues() != null) {
                 for (DiffstatEntry entry : response.getBody().getValues()) {
@@ -90,37 +116,30 @@ public class BitbucketService {
                         String fileContentUrl = file.getLinks().getSelf().getHref();
                         try {
                             ResponseEntity<String> contentResponse = restTemplate.exchange(
-                                    URI.create(fileContentUrl), HttpMethod.GET, request, String.class
-                            );
+                                    URI.create(fileContentUrl), HttpMethod.GET, request, String.class);
                             String content = contentResponse.getBody();
                             if (content != null) {
                                 rawFiles.add(new FileData(file.getPath(), content));
                             }
                         } catch (Exception e) {
-                            log.warn("Could not fetch content for file: {}", file.getPath(), e);
+                            log.warn("Could not download file content: {} - {}", file.getPath(), e.getMessage());
                         }
                     }
                 }
             }
+        } catch (HttpClientErrorException e) {
+            log.error("Bitbucket API error (getModifiedFiles): status={}, response={}",
+                    e.getStatusCode(), e.getResponseBodyAsString());
+            throw e;
         } catch (Exception e) {
             log.error("Error extracting modified files from PR: {}", e.getMessage(), e);
         }
 
-        List<FileData> filteredFiles = filterRelevantFiles(rawFiles);
-
-        if (filteredFiles.isEmpty()) {
-            log.info("No relevant files selected for AI review ({} raw files fetched)", rawFiles.size());
-        } else {
-            log.info("Selected {} out of {} files for AI review", filteredFiles.size(), rawFiles.size());
-        }
-
-        return filteredFiles;
+        return filterRelevantFiles(rawFiles);
     }
 
     private List<FileData> filterRelevantFiles(List<FileData> allFiles) {
-        if (allFiles.isEmpty()) {
-            return allFiles;
-        }
+        if (allFiles.isEmpty()) return allFiles;
 
         return allFiles.stream()
                 .filter(file -> file.getContent() != null && !file.getContent().isBlank())
@@ -132,12 +151,13 @@ public class BitbucketService {
                 .filter(file -> ReviewConstants.IGNORED_PATHS.stream()
                         .noneMatch(path -> file.getPath().contains(path)))
                 .limit(ReviewConstants.MAX_FILES_FOR_REVIEW)
-                .toList();
+                .collect(Collectors.toList());
     }
 
-    public void postCommentToPullRequest(BitbucketWebhookPayload payload, String comment) {
+    public void postCommentToPullRequest(BitbucketWebhookPayload payload, String comment, String username) {
         try {
-            HttpHeaders headers = createBotAuthHeaders();
+            String accessToken = getFreshAccessToken(username);
+            HttpHeaders headers = createAuthHeaders(accessToken);
 
             String commentUrl = String.format(
                     "%s/repositories/%s/pullrequests/%s/comments",
@@ -155,20 +175,27 @@ public class BitbucketService {
                     objectMapper.writeValueAsString(payloadNode), headers);
 
             restTemplate.exchange(commentUrl, HttpMethod.POST, entity, String.class);
+            log.info("General comment posted successfully to PR #{}", payload.getPullRequest().getId());
 
-            log.info("Comentariu general postat cu succes de bot pe PR #{}",
-                    payload.getPullRequest().getId());
+        } catch (HttpClientErrorException e) {
+            log.error("Bitbucket API error (postComment): status={}, response={}",
+                    e.getStatusCode(), e.getResponseBodyAsString());
         } catch (Exception e) {
-            log.error("Eroare la postarea comentariului general cu bot-ul", e);
+            log.error("Error posting general comment: {}", e.getMessage(), e);
         }
     }
 
-    public void postInlineCommentToPullRequest(BitbucketWebhookPayload payload, InlineComment inlineComment) {
+    public void postInlineCommentToPullRequest(BitbucketWebhookPayload payload, InlineComment inlineComment, String username) {
         try {
-            HttpHeaders headers = createBotAuthHeaders();
+            String accessToken = getFreshAccessToken(username);
+            HttpHeaders headers = createAuthHeaders(accessToken);
 
-            String commentUrl = String.format("https://api.bitbucket.org/2.0/repositories/%s/pullrequests/%s/comments",
-                    payload.getRepository().getFullName(), payload.getPullRequest().getId());
+            String commentUrl = String.format(
+                    "%s/repositories/%s/pullrequests/%s/comments",
+                    properties.getApiUrl(),
+                    payload.getRepository().getFullName(),
+                    payload.getPullRequest().getId()
+            );
 
             ObjectNode commentPayload = objectMapper.createObjectNode();
             ObjectNode contentNode = objectMapper.createObjectNode();
@@ -180,14 +207,17 @@ public class BitbucketService {
             inlineNode.put("to", inlineComment.getLineNumber());
             commentPayload.set("inline", inlineNode);
 
-            String commentPayloadString = objectMapper.writeValueAsString(commentPayload);
-            log.info("Bitbucket inline comment payload: {}", commentPayloadString);
+            HttpEntity<String> entity = new HttpEntity<>(
+                    objectMapper.writeValueAsString(commentPayload), headers);
 
-            HttpEntity<String> entity = new HttpEntity<>(commentPayloadString, headers);
             restTemplate.exchange(commentUrl, HttpMethod.POST, entity, String.class);
+            log.info("Inline comment posted successfully to PR #{}", payload.getPullRequest().getId());
+
+        } catch (HttpClientErrorException e) {
+            log.error("Bitbucket API error (postInlineComment): status={}, response={}",
+                    e.getStatusCode(), e.getResponseBodyAsString());
         } catch (Exception e) {
-            log.error("Error posting inline comment with bot to PR at {}:{}: {}",
-                    inlineComment.getPath(), inlineComment.getLineNumber(), e.getMessage(), e);
+            log.error("Error posting inline comment: {}", e.getMessage(), e);
         }
     }
 }

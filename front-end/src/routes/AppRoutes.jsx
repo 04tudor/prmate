@@ -3,6 +3,7 @@ import LoginPage from '../pages/LoginPage';
 import HomePage from '../pages/HomePage';
 import UserPage from '../pages/UserPage';
 import CreatePrPage from '../pages/CreatePrPage';
+import SettingsPage from '../pages/SettingsPage';
 import {useEffect} from "react";
 
 
@@ -18,6 +19,7 @@ function AppRoutes(){
                 <Route path="/" element={<HomePage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/user" element={<UserPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/create-pr" element={<CreatePrPage />} />
             </Routes>
         </Router>

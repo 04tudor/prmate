@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.config.AiProperties;
-import com.review.reviewservice.Constants.StringConstants;
+import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.FileData;
 import com.review.reviewservice.dto.InlineComment;
 import com.review.reviewservice.dto.MessageDto;

@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -36,15 +37,18 @@ import java.util.List;
 public class SecurityConfig {
 
     private final CustomOAuth2UserService customOAuth2UserService;
+    private final OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler;
     private final String frontendUrl;
     private static final MediaType APPLICATION_JSON = MediaType.APPLICATION_JSON;
 
     @Autowired
     public SecurityConfig(
             CustomOAuth2UserService customOAuth2UserService,
-            @Value("${frontend.url}") String frontendUrl) {
+            @Value("${frontend.url}") String frontendUrl,
+            OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler) {
         this.customOAuth2UserService = customOAuth2UserService;
         this.frontendUrl = frontendUrl;
+        this.oAuth2LoginSuccessHandler=oAuth2LoginSuccessHandler;
     }
 
     @Bean
@@ -53,10 +57,15 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/ws-feedback/**").authenticated()
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers("/ws-feedback/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/ws-feedback/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/ws-feedback/**").permitAll()
+                        .requestMatchers(HttpMethod.OPTIONS, "/ws-feedback/**").permitAll()
                         .requestMatchers("/api/feedbacks/**").authenticated()
                         .requestMatchers("/api/chat").authenticated()
                         .requestMatchers("/api/user/**").authenticated()
+                        .requestMatchers("/api/repositories/**").authenticated()
                         .anyRequest().permitAll()
                 )
                 .exceptionHandling(ex -> ex
@@ -72,11 +81,12 @@ public class SecurityConfig {
                         })
                 )
                 .oauth2Login(oauth2 -> oauth2
-                        .successHandler(authenticationSuccessHandler())
+                        .successHandler(oAuth2LoginSuccessHandler)
                         .failureHandler(authenticationFailureHandler())
                         .userInfoEndpoint(userInfo -> userInfo
                                 .userService(customOAuth2UserService)
                         )
+
                 )
                 .logout(logout -> logout
                         .logoutUrl("/logout")

@@ -41,3 +41,21 @@ databaseChangeLog:
   - include:
       file: changes/014-update-feedback-table.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/015-drop-collumn-expireAt-users.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/016-create-oauth2_authorized_client table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/017-create-repositories-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/018-update-feedback-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/019-update-users-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/020-update-repositories-table.sql
+      relativeToChangelogFile: true
