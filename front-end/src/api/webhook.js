@@ -1,27 +1,40 @@
-async function handleResponse(response, errorMessage) {
-    if (!response.ok) {
-        let errorText = '';
-        try {
-            const data = await response.json();
-            errorText = data.message || errorMessage;
-        } catch {
-            errorText = await response.text() || errorMessage;
-        }
-        throw new Error(`${response.status} - ${errorText}`);
-    }
-    if (response.status === 204) return {};
-    return response.json();
-}
-export async function sendWebhookPayload(token, payload) {
+import { handleResponse } from '../hooks/handleResponse';
+
+export async function enableWebhookToken() {
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/webhook/bitbucket/${token}`,
+        `${process.env.REACT_APP_BACKEND_URL}/user/webhook-token`,
         {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' }
         }
     );
-    return handleResponse(response, 'Nu s-a putut trimite webhook payload-ul');
+    const data = await handleResponse(response, 'failed to activate Webhook');
+    return data;
+}
+
+
+export async function disableWebhookToken() {
+    const response = await fetch(
+        `${process.env.REACT_APP_BACKEND_URL}/user/webhook-token`,
+        {
+            method: 'DELETE',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' }
+        }
+    );
+    await handleResponse(response, 'failed to deactivate Webhook');
+    console.log('Webhook token dezactivat cu succes');
+    return true;
+}
+export async function getActiveWebhookToken() {
+    const response = await fetch(
+        `${process.env.REACT_APP_BACKEND_URL}/user/webhook-token`,
+        {
+            credentials: 'include'
+        }
+    );
+    return handleResponse(response, 'failed to load webhook token');
 }
 
 export function getWebhookUrl(token) {
@@ -36,20 +49,19 @@ export function isValidWebhookToken(token) {
 export async function activateWebhookToken(token) {
     const params = new URLSearchParams({ token });
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/api/user/webhook-token/activate?${params}`,
+        `${process.env.REACT_APP_BACKEND_URL}/user/webhook-token/activate?${params}`,
         {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' }
         }
     );
-    const data = await handleResponse(response, 'Nu s-a putut activa token-ul webhook');
-    console.log('Webhook token activat specific:', data);
+    const data = await handleResponse(response, 'failed to activate your webhook');
     return data;
 }
 export async function deleteAllInactiveWebhookTokens() {
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/api/user/webhook-token/inactive`,
+        `${process.env.REACT_APP_BACKEND_URL}/user/webhook-token/inactive`,
         {
             method: 'DELETE',
             credentials: 'include',

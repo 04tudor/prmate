@@ -2,9 +2,10 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Container, Card } from 'react-bootstrap';
 import { useNavigate, Link } from 'react-router-dom';
 import { FaInfoCircle, FaLink, FaCheck, FaSave, FaSun, FaMoon, FaCaretDown } from 'react-icons/fa';
-import {getActiveWebhookToken, getUserInfo, logoutUser} from '../api/user';
+import { getUserInfo, logoutUser} from '../api/user';
 import { useTheme } from '../contexts/ThemeContext';
 import { SunMoon, Settings as SettingsIcon, LogOut } from "lucide-react";
+import {getActiveWebhookToken} from "../api/webhook";
 export default function CreatePrPage() {
   const [user, setUser] = useState(null);
   const [webhookToken, setWebhookToken] = useState(null);
@@ -128,7 +129,7 @@ export default function CreatePrPage() {
         </div>
         <div className={`relative z-10 flex items-center text-xl ${theme === 'light' ? 'text-black' : 'text-white'}`}>
           <div className={`animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 ${theme === 'light' ? 'border-blue-600' : 'border-purple-600'}`}></div>
-          <span className="ml-2">Loading...</span>
+          <span className="ml-2">Loading Pull Requests Page...</span>
         </div>
       </div>
     );

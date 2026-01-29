@@ -1,19 +1,27 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 import { Link, useNavigate } from 'react-router-dom';
-import { FaCaretDown, FaSun, FaMoon, FaCheckCircle } from 'react-icons/fa';
+import { FaCaretDown, FaSun, FaMoon, FaCheckCircle, FaSearch } from 'react-icons/fa';
 import { Spinner } from 'react-bootstrap';
-import {getUserInfo, enableWebhookToken, disableWebhookToken, getActiveWebhookToken, logoutUser} from '../api/user';
+import {getUserInfo, logoutUser} from '../api/user';
+
 import { getMyRepositories, getRepositoryByFullName, updateRepositoryConfig } from '../api/repository';
 import { RepositoryConfigDto, DEFAULT_REVIEW_ASPECTS } from '../dto/RepositoryConfigDto';
 import Switch from 'react-switch';
 import { SunMoon, LogOut } from "lucide-react";
 import {AI_MODELS} from "../constants/StringConstants";
-import {activateWebhookToken, deleteAllInactiveWebhookTokens} from "../api/webhook";
+import {
+    activateWebhookToken,
+    deleteAllInactiveWebhookTokens,
+    disableWebhookToken, enableWebhookToken,
+    getActiveWebhookToken
+} from "../api/webhook";
 
 export default function SettingsPage() {
     const [user, setUser] = useState(null);
     const [repositories, setRepositories] = useState([]);
+    const [filteredRepositories, setFilteredRepositories] = useState([]);
+    const [searchQuery, setSearchQuery] = useState('');
     const [selectedRepo, setSelectedRepo] = useState(null);
     const [repoConfig, setRepoConfig] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -58,6 +66,7 @@ export default function SettingsPage() {
 
                 const repos = await getMyRepositories();
                 setRepositories(repos);
+                setFilteredRepositories(repos);
 
                 if (repos.length > 0) {
                     const firstRepo = repos[0];
@@ -81,6 +90,17 @@ export default function SettingsPage() {
         }
         load();
     }, []);
+
+    useEffect(() => {
+        if (searchQuery.trim() === '') {
+            setFilteredRepositories(repositories);
+        } else {
+            const filtered = repositories.filter(repo =>
+                repo.fullName.toLowerCase().includes(searchQuery.toLowerCase())
+            );
+            setFilteredRepositories(filtered);
+        }
+    }, [searchQuery, repositories]);
 
     const loadRepositoryConfig = async (repoFullName) => {
         try {
@@ -155,11 +175,13 @@ export default function SettingsPage() {
 
         setSelectedAspects(updatedSelected);
     };
+
     function isValidTokenFormat(token) {
         if (!token) return false;
         const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
         return uuidRegex.test(token);
     }
+
     const handleActivateSpecificToken = async () => {
         if (!isValidTokenFormat(specificTokenInput)) {
             setActivateError('Invalid UUID format');
@@ -170,10 +192,7 @@ export default function SettingsPage() {
         setActivateError(null);
 
         try {
-            // Call your existing API function (you already have activateWebhookToken)
             const result = await activateWebhookToken(specificTokenInput);
-
-            // Assuming your API returns { token: "..." }
             setToken(result.token || specificTokenInput);
             setWebhookEnabled(true);
             setSpecificTokenInput('');
@@ -191,6 +210,7 @@ export default function SettingsPage() {
             setActivateLoading(false);
         }
     };
+
     const handleDeleteAllInactive = async () => {
         if (!window.confirm("Are you sure you want to delete ALL inactive webhook tokens?\nThis action cannot be undone.")) {
             return;
@@ -229,12 +249,9 @@ export default function SettingsPage() {
             if (updatedAspects.length === 0) {
                 setAspectWarningPopup({
                     visible: true,
-                    message: 'This aspect already exists!'
-                });
-                setTimeout(() => setAspectWarningPopup({
-                    visible: false,
                     message: 'You must keep at least one aspect!'
-                }), 3000);
+                });
+                setTimeout(() => setAspectWarningPopup({ visible: false, message: null }), 3000);
                 return;
             }
         } else {
@@ -352,7 +369,7 @@ export default function SettingsPage() {
         return (
             <div className={`min-h-screen flex items-center justify-center ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'}`}>
                 <div className={`animate-spin rounded-full h-8 w-8 ${theme === 'light' ? 'border-t-2 border-b-2 border-blue-600' : 'border-t-2 border-b-2 border-purple-600'}`}></div>
-                <span className="ml-2">Loading...</span>
+                <span className="ml-2">Loading Settings Page...</span>
             </div>
         );
     }
@@ -475,280 +492,302 @@ export default function SettingsPage() {
                         </Link>
                     </div>
 
-                    {/* Two-column layout */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                        {/* Webhook Configuration  */}
-                        <div className={`relative rounded-2xl border border-${theme === 'light' ? 'black/10' : 'white/10'} ${theme === 'light' ? 'bg-white/80' : 'bg-gradient-to-br from-purple-900/40 via-indigo-900/40 to-blue-900/40'} backdrop-blur-md shadow-xl p-5`}>
-                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
-                                <h3 className="text-xl font-semibold">Webhook Configuration</h3>
+                    {/* Webhook Configuration Container */}
+                    <div className={`relative rounded-2xl border border-${theme === 'light' ? 'black/10' : 'white/10'} ${theme === 'light' ? 'bg-white/80' : 'bg-gradient-to-br from-purple-900/40 via-indigo-900/40 to-blue-900/40'} backdrop-blur-md shadow-xl p-6 mb-6`}>
+                        <h2 className="text-2xl font-bold mb-6">Webhook Configuration</h2>
 
-                                <div className="flex items-center gap-4 flex-wrap">
-                                    <label className="flex items-center gap-3 cursor-pointer">
-                                        <Switch
-                                            onChange={handleWebhookToggle}
-                                            checked={webhookEnabled}
-                                            onColor={theme === 'light' ? '#2563eb' : '#7c3aed'}
-                                            offColor={theme === 'light' ? '#9ca3af' : '#4b5563'}
-                                            handleDiameter={18}
-                                            height={22}
-                                            width={44}
-                                        />
-                                        <span className={`text-sm font-medium ${theme === 'light' ? 'text-gray-800' : 'text-gray-200'}`}>
-                {webhookEnabled ? 'Enabled' : 'Disabled'}
-              </span>
-                                    </label>
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
+                            <h3 className="text-lg font-semibold">Webhook Status</h3>
 
-                                    <div className="flex items-center gap-4">
-                                        {webhookEnabled && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowActivateInput(!showActivateInput)}
-                                                className={`text-sm ${theme === 'light' ? 'text-blue-600 hover:text-blue-800' : 'text-purple-400 hover:text-purple-300'} underline hover:no-underline whitespace-nowrap`}
-                                            >
-                                                {showActivateInput ? 'Hide' : 'Activate token'}
-                                            </button>
-                                        )}
+                            <div className="flex items-center gap-4 flex-wrap">
+                                <label className="flex items-center gap-3 cursor-pointer">
+                                    <Switch
+                                        onChange={handleWebhookToggle}
+                                        checked={webhookEnabled}
+                                        onColor={theme === 'light' ? '#2563eb' : '#7c3aed'}
+                                        offColor={theme === 'light' ? '#9ca3af' : '#4b5563'}
+                                        handleDiameter={18}
+                                        height={22}
+                                        width={44}
+                                    />
+                                    <span className={`text-sm font-medium ${theme === 'light' ? 'text-gray-800' : 'text-gray-200'}`}>
+                                        {webhookEnabled ? 'Enabled' : 'Disabled'}
+                                    </span>
+                                </label>
 
+                                <div className="flex items-center gap-4">
+                                    {webhookEnabled && (
                                         <button
                                             type="button"
-                                            onClick={handleDeleteAllInactive}
-                                            disabled={deletingInactive}
-                                            className={`text-sm font-medium ${theme === 'light' ? 'text-red-600 hover:text-red-700' : 'text-red-400 hover:text-red-300'} ${deletingInactive ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                            onClick={() => setShowActivateInput(!showActivateInput)}
+                                            className={`text-sm ${theme === 'light' ? 'text-blue-600 hover:text-blue-800' : 'text-purple-400 hover:text-purple-300'} underline hover:no-underline whitespace-nowrap`}
                                         >
-                                            {deletingInactive ? 'Deleting...' : 'Delete inactive'}
+                                            {showActivateInput ? 'Hide' : 'Activate token'}
                                         </button>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={handleDeleteAllInactive}
+                                        disabled={deletingInactive}
+                                        className={`text-sm font-medium ${theme === 'light' ? 'text-red-600 hover:text-red-700' : 'text-red-400 hover:text-red-300'} ${deletingInactive ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                    >
+                                        {deletingInactive ? 'Deleting...' : 'Delete inactive'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Active token display */}
+                        {webhookEnabled && token && (
+                            <div className={`bg-${theme === 'light' ? 'gray-50' : 'gray-900/50'} border border-${theme === 'light' ? 'gray-200' : 'gray-700'} rounded-lg px-3 py-2.5 mb-4 text-sm backdrop-blur-sm`}>
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <span className="font-medium whitespace-nowrap text-sm">Active Token:</span>
+                                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                                        <code
+                                            className={`bg-${theme === 'light' ? 'black/10' : 'black/60'} px-2.5 py-1 rounded cursor-pointer hover:bg-${theme === 'light' ? 'black/20' : 'black/80'} transition font-mono text-xs break-all flex-1`}
+                                            onClick={handleCopyToken}
+                                            title="Click to copy"
+                                        >
+                                            {token}
+                                        </code>
+                                        {isCopied && <span className={`text-xs ${theme === 'light' ? 'text-blue-600' : 'text-purple-400'}`}>Copied!</span>}
                                     </div>
                                 </div>
                             </div>
+                        )}
 
-                            {/* Active token display – smaller */}
-                            {webhookEnabled && token && (
-                                <div className={`bg-${theme === 'light' ? 'gray-50' : 'gray-900/50'} border border-${theme === 'light' ? 'gray-200' : 'gray-700'} rounded-lg px-3 py-2.5 mb-4 text-sm backdrop-blur-sm`}>
-                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                        <span className="font-medium whitespace-nowrap text-sm">Active Token:</span>
-                                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                                            <code
-                                                className={`bg-${theme === 'light' ? 'black/10' : 'black/60'} px-2.5 py-1 rounded cursor-pointer hover:bg-${theme === 'light' ? 'black/20' : 'black/80'} transition font-mono text-xs break-all flex-1`}
-                                                onClick={handleCopyToken}
-                                                title="Click to copy"
-                                            >
-                                                {token}
-                                            </code>
-                                            {isCopied && <span className={`text-xs ${theme === 'light' ? 'text-blue-600' : 'text-purple-400'}`}>Copied!</span>}
-                                        </div>
-                                    </div>
+                        {/* Activate input */}
+                        {showActivateInput && webhookEnabled && (
+                            <div className={`mb-4 p-4 border border-dashed rounded-lg ${theme === 'light' ? 'bg-gray-50' : 'bg-gray-900/40'}`}>
+                                <label className="block text-sm font-medium mb-2">Existing token (UUID):</label>
+                                <div className="flex flex-col sm:flex-row gap-3">
+                                    <input
+                                        type="text"
+                                        value={specificTokenInput}
+                                        onChange={(e) => {
+                                            setSpecificTokenInput(e.target.value.trim());
+                                            setActivateError(null);
+                                        }}
+                                        placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                                        className={`flex-1 px-3 py-2 rounded-lg border text-sm font-mono ${theme === 'light' ? 'bg-white border-gray-300 focus:border-blue-500' : 'bg-gray-800 border-gray-600 focus:border-purple-500'} focus:outline-none focus:ring-2 focus:ring-purple-500/30`}
+                                    />
+                                    <button
+                                        onClick={handleActivateSpecificToken}
+                                        disabled={activateLoading || !isValidTokenFormat(specificTokenInput)}
+                                        className={`px-5 py-2 rounded-lg text-sm font-medium ${theme === 'light' ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-purple-600 hover:bg-purple-700'} text-white disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 min-w-[120px]`}
+                                    >
+                                        {activateLoading ? (
+                                            <>
+                                                <Spinner animation="border" size="sm" />
+                                                Activating...
+                                            </>
+                                        ) : (
+                                            'Activate'
+                                        )}
+                                    </button>
                                 </div>
-                            )}
+                                {activateError && <p className="mt-2 text-xs text-red-500">{activateError}</p>}
+                            </div>
+                        )}
 
-                            {/* Activate input – appears below when needed */}
-                            {showActivateInput && webhookEnabled && (
-                                <div className={`mb-4 p-4 border border-dashed rounded-lg ${theme === 'light' ? 'bg-gray-50' : 'bg-gray-900/40'}`}>
-                                    <label className="block text-sm font-medium mb-2">Existing token (UUID):</label>
-                                    <div className="flex flex-col sm:flex-row gap-3">
-                                        <input
-                                            type="text"
-                                            value={specificTokenInput}
-                                            onChange={(e) => {
-                                                setSpecificTokenInput(e.target.value.trim());
-                                                setActivateError(null);
-                                            }}
-                                            placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                                            className={`flex-1 px-3 py-2 rounded-lg border text-sm font-mono ${theme === 'light' ? 'bg-white border-gray-300 focus:border-blue-500' : 'bg-gray-800 border-gray-600 focus:border-purple-500'} focus:outline-none focus:ring-2 focus:ring-purple-500/30`}
-                                        />
-                                        <button
-                                            onClick={handleActivateSpecificToken}
-                                            disabled={activateLoading || !isValidTokenFormat(specificTokenInput)}
-                                            className={`px-5 py-2 rounded-lg text-sm font-medium ${theme === 'light' ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-purple-600 hover:bg-purple-700'} text-white disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 min-w-[120px]`}
-                                        >
-                                            {activateLoading ? (
-                                                <>
-                                                    <Spinner animation="border" size="sm" />
-                                                    Activating...
-                                                </>
-                                            ) : (
-                                                'Activate'
-                                            )}
-                                        </button>
-                                    </div>
-                                    {activateError && <p className="mt-2 text-xs text-red-500">{activateError}</p>}
-                                </div>
-                            )}
-
-                            {!webhookEnabled && (
-                                <div className={`text-xs ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
-                                    Enable webhook for real-time Bitbucket notifications.
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Repository Settings – also slightly more compact */}
-                        <div className={`relative rounded-2xl border border-${theme === 'light' ? 'black/10' : 'white/10'} ${theme === 'light' ? 'bg-white/80' : 'bg-gradient-to-br from-purple-900/40 via-indigo-900/40 to-blue-900/40'} backdrop-blur-md shadow-xl p-5`}>
-                            <h3 className="text-xl font-semibold mb-3">Repository Settings</h3>
-                            <select
-                                value={selectedRepo?.fullName || ''}
-                                onChange={(e) => handleRepositoryChange(e.target.value)}
-                                className={`w-full px-4 py-2.5 rounded-lg border ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm`}
-                            >
-                                <option value="" disabled>Select repository</option>
-                                {repositories.map((repo) => (
-                                    <option key={repo.id} value={repo.fullName}>
-                                        {repo.fullName}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        {!webhookEnabled && (
+                            <div className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
+                                Enable webhook for real-time Bitbucket notifications.
+                            </div>
+                        )}
                     </div>
 
-                    {selectedRepo && (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            {/* AI Model Configuration */}
-                            <div className={`relative rounded-2xl border border-${theme === 'light' ? 'black/10' : 'white/10'} ${theme === 'light' ? 'bg-white/80' : 'bg-transparent from-purple-900/60 via-indigo-900/60 to-blue-900/60'} backdrop-blur-md shadow-xl p-6`}>
-                                <h3 className="text-xl font-semibold mb-4">AI Model Configuration</h3>
+                    {/* Repository Configuration Container */}
+                    <div className={`relative rounded-2xl border border-${theme === 'light' ? 'black/10' : 'white/10'} ${theme === 'light' ? 'bg-white/80' : 'bg-gradient-to-br from-purple-900/40 via-indigo-900/40 to-blue-900/40'} backdrop-blur-md shadow-xl p-6`}>
+                        <h2 className="text-2xl font-bold mb-6">Repository Configuration</h2>
 
-                                <div className="mb-6">
-                                    <label className="flex items-center gap-3 cursor-pointer mb-4">
-                                        <input
-                                            type="checkbox"
-                                            checked={reviewEnabled}
-                                            onChange={(e) => setReviewEnabled(e.target.checked)}
-                                            className="h-5 w-5 rounded border-gray-500 text-indigo-600 focus:ring-indigo-500"
-                                        />
-                                        <span className="text-lg font-medium">Enable AI Review</span>
-                                    </label>
+                        {/* Repository Selection with Search */}
+                        <div className="mb-6">
+                            <h3 className="text-lg font-semibold mb-3">Select Repository</h3>
+                            <div className="flex flex-col sm:flex-row gap-3">
+                                {/* Search Bar */}
+                                <div className="relative flex-1">
+                                    <FaSearch className={`absolute left-3 top-1/2 -translate-y-1/2 ${theme === 'light' ? 'text-gray-400' : 'text-gray-500'}`} />
+                                    <input
+                                        type="text"
+                                        placeholder="Search repositories..."
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        className={`w-full pl-10 pr-4 py-2.5 rounded-lg border ${theme === 'light' ? 'bg-white border-gray-300 text-black focus:border-blue-500' : 'bg-gray-800 border-gray-600 text-white focus:border-purple-500'} focus:outline-none focus:ring-2 ${theme === 'light' ? 'focus:ring-blue-500/30' : 'focus:ring-purple-500/30'} text-sm`}
+                                    />
                                 </div>
 
-                                <div className="mb-4">
-                                    <label className="block text-sm font-medium mb-2">AI Model</label>
-                                    <select
-                                        value={selectedAiModel?.model || ''}
-                                        onChange={(e) => {
-                                            const selected = aiModels.find(m => m.model === e.target.value);
-                                            setSelectedAiModel(selected || null);
-                                        }}
-                                        disabled={!reviewEnabled}
-                                        className={`w-full px-4 py-3 rounded-lg border ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed`}
-                                    >
-                                        <option value="">Select AI Model</option>
-                                        {aiModels.map((model) => (
-                                            <option key={model.id} value={model.model}>
-                                                {model.label} ({model.ai})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
+                                {/* Dropdown */}
+                                <select
+                                    value={selectedRepo?.fullName || ''}
+                                    onChange={(e) => handleRepositoryChange(e.target.value)}
+                                    className={`flex-1 px-4 py-2.5 rounded-lg border ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm`}
+                                >
+                                    <option value="" disabled>Select repository</option>
+                                    {filteredRepositories.map((repo) => (
+                                        <option key={repo.id} value={repo.fullName}>
+                                            {repo.fullName}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
+                            {searchQuery && filteredRepositories.length === 0 && (
+                                <p className={`mt-2 text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
+                                    No repositories found matching "{searchQuery}"
+                                </p>
+                            )}
+                        </div>
 
-                            {/* Review Aspects Configuration */}
-                            <div className={`relative rounded-2xl border border-${theme === 'light' ? 'black/10' : 'white/10'} ${theme === 'light' ? 'bg-white/80' : 'bg-transparent from-purple-900/60 via-indigo-900/60 to-blue-900/60'} backdrop-blur-md shadow-xl p-6`}>
-                                <h3 className="text-xl font-semibold mb-4">Review Aspects</h3>
+                        {selectedRepo && (
+                            <>
+                                {/* AI Model Configuration */}
+                                <div className="mb-6">
+                                    <h3 className="text-lg font-semibold mb-4">AI Model Configuration</h3>
 
-                                <div className="mb-4">
-                                    <div className="flex gap-2">
-                                        <input
-                                            type="text"
-                                            placeholder="Add custom aspect..."
-                                            value={newAspect}
-                                            onChange={(e) => setNewAspect(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter' && newAspect.trim()) {
-                                                    handleAddCustomAspect();
-                                                }
+                                    <div className="mb-6">
+                                        <label className="flex items-center gap-3 cursor-pointer mb-4">
+                                            <input
+                                                type="checkbox"
+                                                checked={reviewEnabled}
+                                                onChange={(e) => setReviewEnabled(e.target.checked)}
+                                                className="h-5 w-5 rounded border-gray-500 text-indigo-600 focus:ring-indigo-500"
+                                            />
+                                            <span className="text-base font-medium">Enable AI Review</span>
+                                        </label>
+                                    </div>
+
+                                    <div className="mb-4">
+                                        <label className="block text-sm font-medium mb-2">AI Model</label>
+                                        <select
+                                            value={selectedAiModel?.model || ''}
+                                            onChange={(e) => {
+                                                const selected = aiModels.find(m => m.model === e.target.value);
+                                                setSelectedAiModel(selected || null);
                                             }}
-                                            className={`flex-1 px-3 py-2 rounded-lg border text-sm ${
-                                                theme === 'light'
-                                                    ? 'bg-white border-gray-300 text-black focus:border-blue-500'
-                                                    : 'bg-gray-800 border-gray-600 text-white focus:border-purple-500'
-                                            } focus:outline-none focus:ring-2 ${
-                                                theme === 'light' ? 'focus:ring-blue-500/20' : 'focus:ring-purple-500/20'
-                                            }`}
-                                        />
-                                        <button
-                                            onClick={handleAddCustomAspect}
-                                            disabled={!newAspect.trim()}
-                                            className={`px-4 py-2 rounded-lg font-medium text-sm transition ${
-                                                theme === 'light'
-                                                    ? 'bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white'
-                                                    : 'bg-purple-600 hover:bg-purple-700 disabled:bg-gray-700 text-white'
-                                            } disabled:cursor-not-allowed`}
+                                            disabled={!reviewEnabled}
+                                            className={`w-full px-4 py-3 rounded-lg border ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed`}
                                         >
-                                            Add
-                                        </button>
+                                            <option value="">Select AI Model</option>
+                                            {aiModels.map((model) => (
+                                                <option key={model.id} value={model.model}>
+                                                    {model.label} ({model.ai})
+                                                </option>
+                                            ))}
+                                        </select>
                                     </div>
                                 </div>
 
-                                <div className={`max-h-96 overflow-y-auto rounded-lg border ${
-                                    theme === 'light' ? 'border-gray-300 bg-white' : 'border-gray-600 bg-gray-800'
-                                } p-3 space-y-2`}>
-                                    {allReviewAspects.map((aspect) => {
-                                        const isCustom = !DEFAULT_REVIEW_ASPECTS.includes(aspect);
+                                {/* Review Aspects Configuration */}
+                                <div className="mb-6">
+                                    <h3 className="text-lg font-semibold mb-4">Review Aspects</h3>
 
-                                        return (
-                                            <div
-                                                key={aspect}
-                                                className={`flex items-center justify-between py-2.5 px-3 rounded transition ${
-                                                    theme === 'light' ? 'hover:bg-gray-100' : 'hover:bg-gray-700'
+                                    <div className="mb-4">
+                                        <div className="flex gap-2">
+                                            <input
+                                                type="text"
+                                                placeholder="Add custom aspect..."
+                                                value={newAspect}
+                                                onChange={(e) => setNewAspect(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter' && newAspect.trim()) {
+                                                        handleAddCustomAspect();
+                                                    }
+                                                }}
+                                                className={`flex-1 px-3 py-2 rounded-lg border text-sm ${
+                                                    theme === 'light'
+                                                        ? 'bg-white border-gray-300 text-black focus:border-blue-500'
+                                                        : 'bg-gray-800 border-gray-600 text-white focus:border-purple-500'
+                                                } focus:outline-none focus:ring-2 ${
+                                                    theme === 'light' ? 'focus:ring-blue-500/20' : 'focus:ring-purple-500/20'
                                                 }`}
+                                            />
+                                            <button
+                                                onClick={handleAddCustomAspect}
+                                                disabled={!newAspect.trim()}
+                                                className={`px-4 py-2 rounded-lg font-medium text-sm transition ${
+                                                    theme === 'light'
+                                                        ? 'bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white'
+                                                        : 'bg-purple-600 hover:bg-purple-700 disabled:bg-gray-700 text-white'
+                                                } disabled:cursor-not-allowed`}
                                             >
-                                                <label className="flex items-center cursor-pointer flex-1">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={selectedAspects.includes(aspect)}
-                                                        onChange={() => handleAspectChange(aspect)}
-                                                        className="h-5 w-5 rounded border-gray-500 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                                                    />
-                                                    <span className={`ml-3 text-sm ${theme === 'light' ? 'text-gray-800' : 'text-gray-200'} ${isCustom ? 'italic' : ''}`}>
-                                                        {aspect} {isCustom && <span className="text-xs opacity-60">(custom)</span>}
-                                                    </span>
-                                                </label>
+                                                Add
+                                            </button>
+                                        </div>
+                                    </div>
 
-                                                {isCustom && (
-                                                    <button
-                                                        onClick={() => handleRemoveCustomAspect(aspect)}
-                                                        className={`ml-2 p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 transition ${
-                                                            theme === 'light' ? 'text-red-600' : 'text-red-400'
-                                                        }`}
-                                                        title="Remove custom aspect"
-                                                    >
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                                        </svg>
-                                                    </button>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
+                                    <div className={`max-h-96 overflow-y-auto rounded-lg border ${
+                                        theme === 'light' ? 'border-gray-300 bg-white' : 'border-gray-600 bg-gray-800'
+                                    } p-3 space-y-2`}>
+                                        {allReviewAspects.map((aspect) => {
+                                            const isCustom = !DEFAULT_REVIEW_ASPECTS.includes(aspect);
+
+                                            return (
+                                                <div
+                                                    key={aspect}
+                                                    className={`flex items-center justify-between py-2.5 px-3 rounded transition ${
+                                                        theme === 'light' ? 'hover:bg-gray-100' : 'hover:bg-gray-700'
+                                                    }`}
+                                                >
+                                                    <label className="flex items-center cursor-pointer flex-1">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedAspects.includes(aspect)}
+                                                            onChange={() => handleAspectChange(aspect)}
+                                                            className="h-5 w-5 rounded border-gray-500 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                                        />
+                                                        <span className={`ml-3 text-sm ${theme === 'light' ? 'text-gray-800' : 'text-gray-200'} ${isCustom ? 'italic' : ''}`}>
+                                                            {aspect} {isCustom && <span className="text-xs opacity-60">(custom)</span>}
+                                                        </span>
+                                                    </label>
+
+                                                    {isCustom && (
+                                                        <button
+                                                            onClick={() => handleRemoveCustomAspect(aspect)}
+                                                            className={`ml-2 p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 transition ${
+                                                                theme === 'light' ? 'text-red-600' : 'text-red-400'
+                                                            }`}
+                                                            title="Remove custom aspect"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                                            </svg>
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    <div className={`mt-3 text-xs text-center ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
+                                        {selectedAspects.length} aspect{selectedAspects.length !== 1 ? 's' : ''} selected
+                                    </div>
                                 </div>
 
-                                <div className={`mt-3 text-xs text-center ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
-                                    {selectedAspects.length} aspect{selectedAspects.length !== 1 ? 's' : ''} selected
+                                {/* Save Button */}
+                                <div className="flex justify-center">
+                                    <button
+                                        onClick={handleSaveConfiguration}
+                                        disabled={isSaving || !selectedRepo}
+                                        className={`px-8 py-3 rounded-lg font-semibold text-lg transition ${
+                                            theme === 'light'
+                                                ? 'bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white'
+                                                : 'bg-purple-600 hover:bg-purple-700 disabled:bg-gray-700 text-white'
+                                        } disabled:cursor-not-allowed flex items-center gap-3`}
+                                    >
+                                        {isSaving ? (
+                                            <>
+                                                <Spinner animation="border" size="sm" />
+                                                Saving...
+                                            </>
+                                        ) : (
+                                            'Save Configuration'
+                                        )}
+                                    </button>
                                 </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Save Button */}
-                    {selectedRepo && (
-                        <div className="mt-8 flex justify-center">
-                            <button
-                                onClick={handleSaveConfiguration}
-                                disabled={isSaving || !selectedRepo}
-                                className={`px-8 py-3 rounded-lg font-semibold text-lg transition ${
-                                    theme === 'light'
-                                        ? 'bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white'
-                                        : 'bg-purple-600 hover:bg-purple-700 disabled:bg-gray-700 text-white'
-                                } disabled:cursor-not-allowed flex items-center gap-3`}
-                            >
-                                {isSaving ? (
-                                    <>
-                                        <Spinner animation="border" size="sm" />
-                                        Saving...
-                                    </>
-                                ) : (
-                                    'Save Configuration'
-                                )}
-                            </button>
-                        </div>
-                    )}
+                            </>
+                        )}
+                    </div>
                 </div>
             </main>
 

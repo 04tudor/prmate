@@ -33,8 +33,8 @@ public class BitbucketService {
 
     private String getFreshAccessToken(String username) {
         OAuth2AuthorizeRequest authorizeRequest = OAuth2AuthorizeRequest
-                .withClientRegistrationId("bitbucket-login")  // must match your client.registration.bitbucket in yml
-                .principal(username)                    // matches principal_name in oauth2_authorized_client table
+                .withClientRegistrationId("bitbucket-login")
+                .principal(username)
                 .build();
 
         OAuth2AuthorizedClient authorizedClient = authorizedClientManager.authorize(authorizeRequest);
@@ -211,7 +211,6 @@ public class BitbucketService {
                     objectMapper.writeValueAsString(commentPayload), headers);
 
             restTemplate.exchange(commentUrl, HttpMethod.POST, entity, String.class);
-            log.info("Inline comment posted successfully to PR #{}", payload.getPullRequest().getId());
 
         } catch (HttpClientErrorException e) {
             log.error("Bitbucket API error (postInlineComment): status={}, response={}",

@@ -8,10 +8,14 @@ import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.entity.User;
 import com.review.reviewservice.model.repository.FeedbackRepository;
 import com.review.reviewservice.model.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 
 
@@ -33,11 +37,6 @@ public class FeedbackService {
     }
 
 
-    public List<FeedbackDto> getAllFeedbacks() {
-        return feedbackRepository.findAll().stream()
-                .map(feedbackMapper::toDto)
-                .collect(Collectors.toList());
-    }
 
     public List<FeedbackDto> getByUser(String username) {
         return feedbackRepository.findByReviewedByUsername(username).stream()
@@ -45,22 +44,43 @@ public class FeedbackService {
                 .collect(Collectors.toList());
     }
 
-    public List<FeedbackDto> getByRepository(String repoFullName) {
-        return feedbackRepository.findByRepoFullName(repoFullName).stream()
+    public Map<String, Object> getByUserPaginated(String username, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<Feedback> feedbackPage = feedbackRepository.findByReviewedByUsername(username, pageable);
+
+        List<FeedbackDto> feedbacks = feedbackPage.getContent().stream()
                 .map(feedbackMapper::toDto)
                 .collect(Collectors.toList());
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("feedbacks", feedbacks);
+        response.put("currentPage", feedbackPage.getNumber());
+        response.put("totalPages", feedbackPage.getTotalPages());
+        response.put("totalElements", feedbackPage.getTotalElements());
+        response.put("hasNext", feedbackPage.hasNext());
+        response.put("hasPrevious", feedbackPage.hasPrevious());
+
+        return response;
     }
 
-    public List<FeedbackDto> getByRepositoryAndReviewedByUsername(String repoFullName,String username) {
-        return feedbackRepository.findByRepoFullNameAndReviewedByUsername(repoFullName,username).stream()
-                .map(feedbackMapper::toDto)
-                .collect(Collectors.toList());
-    }
+    public Map<String, Object> getFeedbacksMetadata(String username) {
+        List<Feedback> allFeedbacks = feedbackRepository.findByReviewedByUsername(username);
 
-    public List<FeedbackDto> getByPrAuthorUsername(String prAuthorUsername) {
-        return feedbackRepository.findByPrAuthorUsername(prAuthorUsername).stream()
-                .map(feedbackMapper::toDto)
-                .collect(Collectors.toList());
+        Set<String> repositories = allFeedbacks.stream()
+                .map(f -> f.getRepository() != null ? f.getRepository().getFullName() : null)
+                .filter(name -> name != null)
+                .collect(Collectors.toSet());
+
+        Set<String> authors = allFeedbacks.stream()
+                .map(Feedback::getPrAuthorUsername)
+                .filter(author -> author != null)
+                .collect(Collectors.toSet());
+
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("repositories", new ArrayList<>(repositories).stream().sorted().collect(Collectors.toList()));
+        metadata.put("authors", new ArrayList<>(authors).stream().sorted().collect(Collectors.toList()));
+
+        return metadata;
     }
 
     public List<FeedbackDto> getByRepositoryAndPrAuthor(String repoFullName, String prAuthorUsername) {

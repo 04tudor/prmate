@@ -1,5 +1,5 @@
 export async function sendChat(ai, model, history) {
-  const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/api/chat`, {
+  const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/chat`, {
     method: 'POST',
     credentials: 'include',
     headers: {

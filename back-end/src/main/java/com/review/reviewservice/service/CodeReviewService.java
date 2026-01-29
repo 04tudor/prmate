@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.config.AiProperties;
+import com.review.reviewservice.constants.PromptConstants;
 import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.FileData;
 import com.review.reviewservice.dto.InlineComment;
@@ -31,15 +32,16 @@ public class CodeReviewService {
     private final AiProperties properties;
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
-
+    private final AiPromptService promptService;
     private static final String CONTENT_KEY = "content";
     private static final String PARTS_KEY = "parts";
 
     @Autowired
-    public CodeReviewService(AiProperties properties, RestTemplate restTemplate, ObjectMapper objectMapper) {
+    public CodeReviewService(AiProperties properties, RestTemplate restTemplate, ObjectMapper objectMapper,AiPromptService promptService) {
         this.properties = properties;
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
+        this.promptService = promptService;
     }
 
     /**
@@ -60,12 +62,12 @@ public class CodeReviewService {
 
             String username = (auth != null && auth.getName() != null) ? auth.getName() : "anonymous";
 
-            String dynamicPrompt = String.format(
-                    "You are a friendly and knowledgeable AI assistant named %s, assisting user '%s'. " +
-                            "Provide helpful, concise, and engaging responses. " +
-                            "Use a conversational tone and adapt to the user's context based on the chat history.",
-                    aiName, username
+            String promptTemplate = promptService.getPromptTemplate(
+                    "chat_system_prompt",
+                    PromptConstants.DEFAULT_CHAT_PROMPT
             );
+
+            String dynamicPrompt = String.format(promptTemplate, aiName, username);
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
@@ -295,46 +297,44 @@ public class CodeReviewService {
     }
 
     private String buildSystemPrompt(List<String> aspects) {
-        StringBuilder sb = new StringBuilder(
-                """
-                        You are an expert senior code reviewer specializing in Java and modern front-end development.
-                        Provide feedback in two parts: general feedback and inline comments.
+        StringBuilder sb = new StringBuilder();
 
-                        ### General Feedback
-                        Respond with the specified aspect sections below, in the order listed, using Markdown headings and concise bullet points.
-                        Do NOT include any additional titles or extraneous text.
-                        Focus exclusively on actionable feedback for each aspect.
-                        """
+        String basePrompt = promptService.getPromptTemplate(
+                "review_system_prompt",
+                PromptConstants.DEFAULT_REVIEW_PROMPT
         );
-        for (int i = 0; i < aspects.size(); i++) {
-            sb.append("#### ").append(i + 1).append(". ").append(aspects.get(i)).append("\n");
+        sb.append(basePrompt).append("\n\n");
+
+        String aspectsResponseFormat = promptService.getPromptTemplate(
+                "review_aspects_prompt",
+                PromptConstants.DEFAULT_REVIEW_ASPECTS_PROMPT
+        );
+        sb.append(aspectsResponseFormat).append("\n\n");
+
+        if (!aspects.isEmpty()) {
+            for (int i = 0; i < aspects.size(); i++) {
+                sb.append("#### ").append(i + 1).append(". ")
+                        .append(aspects.get(i)).append("\n");
+            }
+            sb.append("\n");
         }
-
-        sb.append("#### ").append(aspects.size() + 1).append(". Rate\n")
-                .append("""
-                        Finally, on the next line, output ONLY a single integer between 1 and 100 representing the overall quality of the pull request,
-                        followed by one concise sentence justifying the score. Format:
-                        Score: <number> - <short explanation>
-                        """);
-
-        sb.append(
-                """
-                        Inline Comments
-                        For each file, provide specific, concise comments tied to exact line numbers where improvements are needed.
-                        Use the following JSON format for inline comments:
-                        ```json
-                        [
-                          {
-                            "path": "file/path",
-                            "lineNumber": 42,
-                            "comment": "Short, actionable comment (1 sentence) - (Your ai Name and model)."
-                          }
-                        ]
-                        ```
-                        Ensure line numbers are accurate based on the provided file content.
-                        If no inline comments are needed for a file, return an empty array.
-                        """
+        String scoreSectionTemplate = promptService.getPromptTemplate(
+                "review_score_prompt",
+                PromptConstants.DEFAULT_RATE_PROMPT
         );
+
+        String scoreSection = scoreSectionTemplate.replace(
+                "{next_section_number}",
+                String.valueOf(aspects.size() + 1)
+        );
+        sb.append(scoreSection).append("\n\n");
+
+        String inlineCommentsSection = promptService.getPromptTemplate(
+                "review_inline_comments_prompt",
+                PromptConstants.DEFAULT_INLINE_COMMENTS_PROMPT
+        );
+        sb.append(inlineCommentsSection);
+
         return sb.toString();
     }
 

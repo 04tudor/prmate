@@ -20,15 +20,12 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
 import java.util.*;
 
-/**
- * Controller pentru expunerea informațiilor despre utilizatorul curent.
- */
+
 @Slf4j
 @RestController
-@RequestMapping("/api/user")
+@RequestMapping("/user")
 public class UserController {
 
     private final UserRepository userRepository;
@@ -178,9 +175,27 @@ public class UserController {
 
 
     @GetMapping("/feedbacks")
-    public ResponseEntity<List<FeedbackDto>> getMyFeedbacks(@AuthenticationPrincipal OAuth2User oauthUser) {
+    public ResponseEntity<Map<String, Object>> getMyFeedbacks(
+            @AuthenticationPrincipal OAuth2User oauthUser,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+
         String username = getCurrentUsername(oauthUser);
-        return ResponseEntity.ok(feedbackService.getByUser(username));
+
+        Map<String, Object> response = feedbackService.getByUserPaginated(username, page, size);
+
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/feedbacks/metadata")
+    public ResponseEntity<Map<String, Object>> getFeedbacksMetadata(
+            @AuthenticationPrincipal OAuth2User oauthUser) {
+
+        String username = getCurrentUsername(oauthUser);
+
+        Map<String, Object> metadata = feedbackService.getFeedbacksMetadata(username);
+
+        return ResponseEntity.ok(metadata);
     }
 
     @GetMapping("/repositories")

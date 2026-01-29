@@ -1,16 +1,25 @@
 import React, { useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
 
 export default function LoginPage() {
   const { theme } = useTheme();
+  const location = useLocation();
 
   useEffect(() => {
     document.body.className = theme === 'light' ? 'bg-white text-black' : 'bg-black text-white';
   }, [theme]);
 
+
   const handleLogin = () => {
-    window.location.href = `${process.env.REACT_APP_BACKEND_URL}/oauth2/authorization/bitbucket-login`;
+    const from = location.state?.from?.pathname || '/user';
+
+
+    const redirectParam = from !== '/user' ? `?redirect=${encodeURIComponent(from)}` : '';
+    const oauthUrl = `${process.env.REACT_APP_BACKEND_URL}/oauth2/authorization/bitbucket-login${redirectParam}`;
+
+
+    window.location.href = oauthUrl;
   };
 
   return (
@@ -66,7 +75,8 @@ export default function LoginPage() {
             <p className={`text-sm ${theme === 'light' ? 'text-black/60' : 'text-white/60'}`}>
               © {new Date().getFullYear()} Code Review Hub. All rights reserved.
             </p>
-          </div></footer>
+          </div>
+        </footer>
 
       {/* Animations */}
       <style jsx global>{`

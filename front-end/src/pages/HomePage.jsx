@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getUserInfo } from '../api/user';
+import {getUserInfo, logoutUser} from '../api/user';
 import { Code, BookOpen, Users, Menu, X } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { FaSun, FaMoon } from 'react-icons/fa';
@@ -46,22 +46,11 @@ export default function HomePage() {
 
   const handleLogout = async () => {
     try {
-      const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/logout`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' }
-      });
-      if (!response.ok) {
-        throw new Error(`Logout request failed: ${response.status}`);
-      }
+      await logoutUser();
+      navigate('/');
     } catch (err) {
       console.error('Logout error:', err);
       setError('Failed to log out. Please try again.');
-      return;
-    } finally {
-      setUser(null);
-      document.cookie = 'JSESSIONID=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
-      navigate('/');
     }
   };
 
@@ -226,13 +215,13 @@ export default function HomePage() {
             <div className={`absolute -inset-2 ${theme === 'light' ? 'bg-blue-600/30' : 'bg-purple-600/30'} rounded-3xl blur-2xl animate-pulse`}></div>
             <div className={`relative ${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border border-${theme === 'light' ? 'black/10' : 'white/10'} rounded-3xl p-6 sm:p-8 shadow-2xl`}>
             <pre className={`font-mono text-sm sm:text-base ${theme === 'light' ? 'text-black/80' : 'text-white/80'}`}>
-              <code>{`// AI-Powered Code Review
-function reviewPR(changes) {
-  const analysis = await ai.review(changes);
-  const feedback = generateComments(analysis);
-  postToBitbucket(feedback);
-  return "Code improved ✓";
-}`}</code>
+                  <code>{`// AI-Powered Code Review
+    function reviewPR(changes) {
+      const analysis = await ai.review(changes);
+      const feedback = generateComments(analysis);
+      postToBitbucket(feedback);
+      return "Code improved ✓";
+    }`}</code>
             </pre>
             </div>
           </div>

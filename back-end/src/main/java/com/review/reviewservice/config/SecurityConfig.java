@@ -1,5 +1,7 @@
 package com.review.reviewservice.config;
 
+import com.review.reviewservice.config.oauth.OAuth2LoginSuccessHandler;
+import com.review.reviewservice.config.oauth.OAuth2RedirectFilter;
 import com.review.reviewservice.exceptions.UserAlreadyExistsException;
 import com.review.reviewservice.exceptions.UserNotFoundException;
 import com.review.reviewservice.service.CustomOAuth2UserService;
@@ -20,6 +22,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
 import org.springframework.web.cors.CorsConfiguration;
@@ -38,6 +41,7 @@ public class SecurityConfig {
 
     private final CustomOAuth2UserService customOAuth2UserService;
     private final OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler;
+    private final OAuth2RedirectFilter oAuth2RedirectFilter;
     private final String frontendUrl;
     private static final MediaType APPLICATION_JSON = MediaType.APPLICATION_JSON;
 
@@ -45,10 +49,12 @@ public class SecurityConfig {
     public SecurityConfig(
             CustomOAuth2UserService customOAuth2UserService,
             @Value("${frontend.url}") String frontendUrl,
-            OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler) {
+            OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler,
+            OAuth2RedirectFilter oAuth2RedirectFilter) {
         this.customOAuth2UserService = customOAuth2UserService;
         this.frontendUrl = frontendUrl;
-        this.oAuth2LoginSuccessHandler=oAuth2LoginSuccessHandler;
+        this.oAuth2LoginSuccessHandler = oAuth2LoginSuccessHandler;
+        this.oAuth2RedirectFilter = oAuth2RedirectFilter;
     }
 
     @Bean
@@ -56,16 +62,18 @@ public class SecurityConfig {
         http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
+                .addFilterBefore(oAuth2RedirectFilter, SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/ws-feedback/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/ws-feedback/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/ws-feedback/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/ws-feedback/**").permitAll()
-                        .requestMatchers("/api/feedbacks/**").authenticated()
-                        .requestMatchers("/api/chat").authenticated()
-                        .requestMatchers("/api/user/**").authenticated()
-                        .requestMatchers("/api/repositories/**").authenticated()
+                        .requestMatchers("/feedbacks/**").authenticated()
+                        .requestMatchers("/chat").authenticated()
+                        .requestMatchers("/user/**").authenticated()
+                        .requestMatchers("/repositories/**").authenticated()
+                        .requestMatchers("/prompts/**").authenticated()
                         .anyRequest().permitAll()
                 )
                 .exceptionHandling(ex -> ex
@@ -86,7 +94,6 @@ public class SecurityConfig {
                         .userInfoEndpoint(userInfo -> userInfo
                                 .userService(customOAuth2UserService)
                         )
-
                 )
                 .logout(logout -> logout
                         .logoutUrl("/logout")
@@ -115,9 +122,6 @@ public class SecurityConfig {
         };
     }
 
-    /**
-     * Handles authentication failures by redirecting to front-end with error codes.
-     */
     @Bean
     public AuthenticationFailureHandler authenticationFailureHandler() {
         return (request, response, exception) -> {
@@ -132,9 +136,6 @@ public class SecurityConfig {
         };
     }
 
-    /**
-     * Handles successful authentication by redirecting to user profile page.
-     */
     @Bean
     public AuthenticationSuccessHandler authenticationSuccessHandler() {
         return new SimpleUrlAuthenticationSuccessHandler(frontendUrl + "/user");

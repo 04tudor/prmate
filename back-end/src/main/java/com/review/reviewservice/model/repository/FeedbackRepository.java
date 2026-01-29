@@ -2,6 +2,8 @@ package com.review.reviewservice.model.repository;
 
 import com.review.reviewservice.model.entity.Feedback;
 import com.review.reviewservice.model.entity.RepositoryEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -21,6 +23,8 @@ public interface FeedbackRepository extends JpaRepository<Feedback, Long> {
     List<Feedback> findByRepoFullNameAndReviewedByUsername(String repoFullName, String reviewedByUsername);
 
     List<Feedback> findByReviewedByUsername(String reviewedByUsername);
+
+    Page<Feedback> findByReviewedByUsername(String username, Pageable pageable);
 
     List<Feedback> findByRepoFullNameAndPrAuthorUsername(String repoFullName,String prAuthorUsername );
 

@@ -59,3 +59,9 @@ databaseChangeLog:
   - include:
       file: changes/020-update-repositories-table.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/021-create-request-audit-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/022-create-ai-prompts-table.sql
+      relativeToChangelogFile: true

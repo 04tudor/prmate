@@ -1,15 +1,16 @@
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
   getUserInfo,
   getMyFeedbacks,
+  getAllFeedbacksMetadata,
   updateAiPreference, logoutUser,
 } from '../api/user';
 import { sendChat } from '../api/chat';
 import { Link, useNavigate } from 'react-router-dom';
-import {FaRobot, FaCaretDown, FaSun, FaMoon, FaCheckCircle, FaChevronDown, FaChevronUp, FaCog} from 'react-icons/fa';
+import {FaRobot, FaCaretDown, FaSun, FaMoon, FaCheckCircle, FaChevronDown, FaChevronUp, FaCog, FaChevronLeft, FaChevronRight} from 'react-icons/fa';
 import { DropdownButton, Dropdown, Spinner } from 'react-bootstrap';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
@@ -21,6 +22,8 @@ export default function UserPage() {
   const [user, setUser] = useState(null);
   const [feedbacks, setFeedbacks] = useState([]);
   const [allFeedbacks, setAllFeedbacks] = useState([]);
+  const [allRepositories, setAllRepositories] = useState([]);
+  const [allAuthors, setAllAuthors] = useState([]);
   const [selectedRepo, setSelectedRepo] = useState('all');
   const [selectedAuthor, setSelectedAuthor] = useState(null);
   const [searchId, setSearchId] = useState('');
@@ -31,39 +34,45 @@ export default function UserPage() {
     try {
       const saved = localStorage.getItem('chatMessages');
       return saved ? JSON.parse(saved) : [];
-    } catch {
+    } catch (e) {
+      console.error('Failed to load chat messages:', e);
       return [];
     }
   });
   const [chatInput, setChatInput] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [themeOptionsOpen, setThemeOptionsOpen] = useState(false);
-  const [stage, setStage] = useState(null);
-  const [done, setDone] = useState(false);
   const [popup, setPopup] = useState({ visible: false, stage: null, prId: null });
   const [collapsedFeedbacks, setCollapsedFeedbacks] = useState({});
   const [isTyping, setIsTyping] = useState(false);
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+
+  // Pagination states
+  const [currentPage, setCurrentPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [hasNext, setHasNext] = useState(false);
+  const [hasPrevious, setHasPrevious] = useState(false);
 
   const feedbackRefs = useRef({});
   const dropdownRef = useRef(null);
+  const searchTimeoutRef = useRef(null);
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const didFetchRef = useRef(false);
 
   const aiModels = AI_MODELS;
 
-    const allAuthors = useMemo(() => {
-        const unique = new Set(feedbacks.map(f => f.prAuthorUsername).filter(Boolean));
-        return Array.from(unique).sort();
-    }, [feedbacks]);
   const currentRepoAuthors = useMemo(() => {
     if (selectedRepo === 'all') return allAuthors;
 
-    const repoFeedbacks = feedbacks.filter(f => f.repository?.fullName === selectedRepo);
+    // Filter from ALL feedbacks, not just current page
+    const repoFeedbacks = allFeedbacks.filter(f => f.repository?.fullName === selectedRepo);
     const unique = new Set(repoFeedbacks.map(f => f.prAuthorUsername).filter(Boolean));
     return Array.from(unique).sort();
-  }, [feedbacks, selectedRepo, allAuthors]);
+  }, [allFeedbacks, selectedRepo, allAuthors]);
 
   const displayedFeedbacks = useMemo(() => {
     let filtered = feedbacks;
@@ -88,9 +97,9 @@ export default function UserPage() {
 
     return filtered;
   }, [feedbacks, selectedRepo, selectedAuthor, searchId]);
+
   const grouped = useMemo(() => {
     if (selectedRepo !== 'all') {
-      // Când e un repo specific, nu grupăm – returnăm direct
       return { [selectedRepo]: displayedFeedbacks };
     }
 
@@ -100,7 +109,6 @@ export default function UserPage() {
       return acc;
     }, {});
 
-    // Sortare în interiorul grupurilor
     Object.keys(groupedData).forEach(repo => {
       groupedData[repo].sort((a, b) => {
         const aTime = a.createdAt ? new Date(a.createdAt).getTime() : a.id;
@@ -109,7 +117,6 @@ export default function UserPage() {
       });
     });
 
-    // Sortare grupuri după cel mai recent feedback
     return Object.fromEntries(
         Object.entries(groupedData).sort(([, a], [, b]) => {
           const aTime = a[0]?.createdAt ? new Date(a[0].createdAt).getTime() : a[0]?.id;
@@ -117,7 +124,7 @@ export default function UserPage() {
           return bTime - aTime;
         })
     );
-  }, [displayedFeedbacks, selectedRepo,feedbacks]);
+  }, [displayedFeedbacks, selectedRepo]);
 
   const toggleCollapse = (feedbackId) => {
     setCollapsedFeedbacks(prev => ({
@@ -126,38 +133,159 @@ export default function UserPage() {
     }));
   };
 
-
-
   const handleSearchId = (e) => {
     const value = e.target.value.replace(/[^0-9]/g, '');
     setSearchId(value);
 
-    if (!value) {
-      setFeedbacks(allFeedbacks);
-      return;
+    // Clear existing timeout
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
     }
 
-    const searchNum = parseInt(value, 10);
-    if (isNaN(searchNum)) {
-      setFeedbacks(allFeedbacks);
-      return;
-    }
+    // Show searching indicator
+    setIsSearching(true);
 
-    const filtered = allFeedbacks.filter(fb =>
-        fb.prId === searchNum &&
-        (selectedRepo === 'all' || fb.repoFullName === selectedRepo)
-    );
-    setFeedbacks(filtered);
+    // Debounce search - wait 500ms after user stops typing
+    searchTimeoutRef.current = setTimeout(async () => {
+      // If search is empty or valid, reload feedbacks
+      if (value === '' || !isNaN(parseInt(value, 10))) {
+        try {
+          const response = await getMyFeedbacks(0, pageSize);
+
+          if (!response || !response.feedbacks || !Array.isArray(response.feedbacks)) {
+            console.error('Invalid feedbacks data received:', response);
+            setIsSearching(false);
+            return;
+          }
+
+          const uniqueFbs = Array.from(new Map(response.feedbacks.map(f => [f.id, f])).values());
+          setFeedbacks(uniqueFbs);
+          // Don't modify allFeedbacks - it should contain ALL feedbacks for filtering
+          setCurrentPage(response.currentPage);
+          setTotalPages(response.totalPages);
+          setTotalElements(response.totalElements);
+          setHasNext(response.hasNext);
+          setHasPrevious(response.hasPrevious);
+
+          setCollapsedFeedbacks(
+              uniqueFbs.reduce((acc, fb) => {
+                acc[fb.id] = true;
+                return acc;
+              }, {})
+          );
+        } catch (err) {
+          console.error('Failed to search feedbacks:', err);
+        } finally {
+          setIsSearching(false);
+        }
+      } else {
+        setIsSearching(false);
+      }
+    }, 500);
   };
+
   const availableRepos = useMemo(() => {
-    const repoSet = new Set();
-    allFeedbacks.forEach(fb => {
-      if (fb.repository?.fullName) {
-        repoSet.add(fb.repository.fullName);
+    return ['all', ...allRepositories];
+  }, [allRepositories]);
+
+  const loadMetadata = useCallback(async () => {
+    try {
+      const metadata = await getAllFeedbacksMetadata();
+
+      if (metadata && metadata.repositories && metadata.authors) {
+        setAllRepositories(metadata.repositories);
+        setAllAuthors(metadata.authors);
+      }
+    } catch (err) {
+      console.error('Failed to load metadata:', err);
+    }
+  }, []);
+
+  const loadFeedbacks = useCallback(async (page = 0) => {
+    try {
+      const response = await getMyFeedbacks(page, pageSize);
+
+      if (!response || !response.feedbacks || !Array.isArray(response.feedbacks)) {
+        console.error('Invalid feedbacks data received:', response);
+        setFeedbacks([]);
+        return;
+      }
+
+      const uniqueFbs = Array.from(new Map(response.feedbacks.map(f => [f.id, f])).values());
+      setFeedbacks(uniqueFbs);
+
+      setCurrentPage(response.currentPage);
+      setTotalPages(response.totalPages);
+      setTotalElements(response.totalElements);
+      setHasNext(response.hasNext);
+      setHasPrevious(response.hasPrevious);
+
+      setCollapsedFeedbacks(
+          uniqueFbs.reduce((acc, fb) => {
+            acc[fb.id] = true;
+            return acc;
+          }, {})
+      );
+    } catch (err) {
+      console.error('Failed to load feedbacks:', err);
+      setFeedbacks([]);
+    }
+  }, [pageSize]);
+
+
+  const handleNextPage = () => {
+    if (hasNext) {
+      loadFeedbacks(currentPage + 1);
+    }
+  };
+
+  const handlePreviousPage = () => {
+    if (hasPrevious) {
+      loadFeedbacks(currentPage - 1);
+    }
+  };
+
+  const handlePageSizeChange = async (newSize) => {
+    setPageSize(newSize);
+    setCurrentPage(0);
+
+    try {
+      const response = await getMyFeedbacks(0, newSize);
+
+      if (!response || !response.feedbacks || !Array.isArray(response.feedbacks)) {
+        console.error('Invalid feedbacks data received:', response);
+        setFeedbacks([]);
+        return;
+      }
+
+      const uniqueFbs = Array.from(new Map(response.feedbacks.map(f => [f.id, f])).values());
+      setFeedbacks(uniqueFbs);
+
+      setCurrentPage(response.currentPage);
+      setTotalPages(response.totalPages);
+      setTotalElements(response.totalElements);
+      setHasNext(response.hasNext);
+      setHasPrevious(response.hasPrevious);
+
+      setCollapsedFeedbacks(
+          uniqueFbs.reduce((acc, fb) => {
+            acc[fb.id] = true;
+            return acc;
+          }, {})
+      );
+    } catch (err) {
+      console.error('Failed to change page size:', err);
+    }
+  };
+
+  useEffect(() => {
+    const currentIds = new Set(feedbacks.map(f => f.id));
+    Object.keys(feedbackRefs.current).forEach(id => {
+      if (!currentIds.has(Number(id))) {
+        delete feedbackRefs.current[id];
       }
     });
-    return ['all', ...Array.from(repoSet).sort()];
-  }, [allFeedbacks]);
+  }, [feedbacks]);
 
   useEffect(() => {
     if (didFetchRef.current) return;
@@ -167,32 +295,64 @@ export default function UserPage() {
       try {
         const u = await getUserInfo();
         setUser(u);
-
+        if (!u) {
+          navigate('/login', { replace: true });
+          return;
+        }
         if (!u?.username) {
           setError("Could not identify your username.");
           return;
         }
 
-        const fbs = await getMyFeedbacks();
-        const uniqueFbs = Array.from(new Map(fbs.map(f => [f.id, f])).values());
-        setAllFeedbacks(uniqueFbs);
+        // Load metadata for filters (all repos and authors)
+        await loadMetadata();
+
+        // Load first page of feedbacks
+        const response = await getMyFeedbacks(0, pageSize);
+
+        if (!response || !response.feedbacks || !Array.isArray(response.feedbacks)) {
+          console.error('Invalid feedbacks data received:', response);
+          setFeedbacks([]);
+          setAllFeedbacks([]);
+          return;
+        }
+
+        const uniqueFbs = Array.from(new Map(response.feedbacks.map(f => [f.id, f])).values());
         setFeedbacks(uniqueFbs);
+
+        // Also load ALL feedbacks (without pagination) for filtering purposes
+        // This is needed to show correct authors per repository
+        const allFeedbacksResponse = await getMyFeedbacks(0, 10000); // Large number to get all
+        if (allFeedbacksResponse && allFeedbacksResponse.feedbacks) {
+          setAllFeedbacks(allFeedbacksResponse.feedbacks);
+        } else {
+          setAllFeedbacks(uniqueFbs);
+        }
+
+        setCurrentPage(response.currentPage);
+        setTotalPages(response.totalPages);
+        setTotalElements(response.totalElements);
+        setHasNext(response.hasNext);
+        setHasPrevious(response.hasPrevious);
+
         setCollapsedFeedbacks(
             uniqueFbs.reduce((acc, fb) => {
               acc[fb.id] = true;
               return acc;
             }, {})
         );
-
-
       } catch (e) {
-        setError(e.message || 'Error loading page.');
+        console.error('Error loading page:', e);
+        setFeedbacks([]);
+        setAllFeedbacks([]);
+        setCollapsedFeedbacks({});
+        navigate('/login', { replace: true });
       } finally {
         setLoading(false);
       }
     }
     load();
-  }, []);
+  }, [navigate, pageSize, loadMetadata]);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme');
@@ -214,7 +374,6 @@ export default function UserPage() {
     }
   }, [chatMessages]);
 
-
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
@@ -223,9 +382,14 @@ export default function UserPage() {
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      // Cleanup search timeout
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current);
+      }
+    };
   }, []);
-
 
   useEffect(() => {
     if (!user || error || loading) return;
@@ -241,38 +405,63 @@ export default function UserPage() {
         if (str.includes('ERROR') || str.includes('Exception')) {
           console.error('[STOMP error]', str);
         }
-    }
+      }
     });
 
     client.onConnect = () => {
       console.log("WebSocket CONNECTED – subscribed to /topic/feedback/" + user.username);
 
-      client.subscribe(`/topic/feedback/${user.username}`, (msg) => {
+      client.subscribe(`/topic/feedback/${user.username}`, async (msg) => {
         try {
           const body = JSON.parse(msg.body);
 
           if (body.stage && body.status !== "Done") {
-            setStage(body.stage);
-            setDone(false);
             setPopup({ visible: true, stage: body.stage, prId: null });
           } else if (body.status === "Done") {
-            getMyFeedbacks().then(fbs => {
-              const uniqueFbs = Array.from(new Map(fbs.map(f => [f.id, f])).values());
-              setAllFeedbacks(uniqueFbs);
+            // Reload metadata for filters
+            await loadMetadata();
+
+            // Reload with current pagination settings
+            try {
+              const response = await getMyFeedbacks(currentPage, pageSize);
+
+              if (!response || !response.feedbacks || !Array.isArray(response.feedbacks)) {
+                console.error('Invalid feedbacks data received:', response);
+                return;
+              }
+
+              const uniqueFbs = Array.from(new Map(response.feedbacks.map(f => [f.id, f])).values());
               setFeedbacks(uniqueFbs);
-              setCollapsedFeedbacks(uniqueFbs.reduce((acc, f) => ({ ...acc, [f.id]: true }), {}));
+
+              // Reload all feedbacks for filtering
+              const allFeedbacksResponse = await getMyFeedbacks(0, 10000);
+              if (allFeedbacksResponse && allFeedbacksResponse.feedbacks) {
+                setAllFeedbacks(allFeedbacksResponse.feedbacks);
+              }
+
+              setCurrentPage(response.currentPage);
+              setTotalPages(response.totalPages);
+              setTotalElements(response.totalElements);
+              setHasNext(response.hasNext);
+              setHasPrevious(response.hasPrevious);
+
+              setCollapsedFeedbacks(
+                  uniqueFbs.reduce((acc, fb) => {
+                    acc[fb.id] = true;
+                    return acc;
+                  }, {})
+              );
+
               setSelectedAuthor(null);
               setSearchId('');
-            });
+            } catch (err) {
+              console.error('Failed to reload feedbacks:', err);
+            }
 
-            setStage("Done");
-            setDone(true);
             setPopup({ visible: true, stage: "Done", prId: body.prId || null });
 
             setTimeout(() => {
               setPopup({ visible: false, stage: null, prId: null });
-              setStage(null);
-              setDone(false);
             }, 2200);
           }
         } catch (err) {
@@ -282,7 +471,8 @@ export default function UserPage() {
     };
 
     client.onStompError = (frame) => {
-      console.error("STOMP Error:", frame.headers.message);
+      console.error("STOMP Error:", frame.headers?.message || 'Unknown error');
+      setError("WebSocket connection error. Please refresh the page.");
     };
 
     client.activate();
@@ -291,7 +481,7 @@ export default function UserPage() {
       client.deactivate();
       console.log("WebSocket disconnected");
     };
-  }, [user, error, loading]);
+  }, [user, error, loading, currentPage, pageSize, loadMetadata]);
 
   useEffect(() => {
     Object.keys(feedbackRefs.current).forEach(id => {
@@ -328,29 +518,26 @@ export default function UserPage() {
     const text = chatInput.trim();
 
     if (!text) {
-      // Opțional: poți afișa un mesaj frumos utilizatorului
       return;
     }
 
     if (!user?.preferredAiModel) {
       console.warn("No preferred AI model selected");
-      setChatMessages(prev => [...prev, { sender: 'ai', text: 'Please select an AI model in settings.' }]);      return;
+      setChatMessages(prev => [...prev, { sender: 'ai', text: 'Please select an AI model in settings.' }]);
+      return;
     }
 
-    // Adaug mesaj user
     setChatMessages(prev => [...prev, { sender: 'user', text }]);
     setChatInput('');
     setIsTyping(true);
 
-    // Construim istoric curat
     const cleanHistory = chatMessages
-        .filter(m => m.text && typeof m.text === 'string' && m.text.trim().length > 0)
+        .filter(m => m?.text && typeof m.text === 'string' && m.text.trim().length > 0)
         .map(m => ({
           role: m.sender === 'user' ? 'user' : 'assistant',
           content: m.text.trim()
         }));
 
-    // Adăugăm mesajul curent
     cleanHistory.push({ role: 'user', content: text });
 
     try {
@@ -398,7 +585,7 @@ export default function UserPage() {
     return (
         <div className={`min-h-screen flex items-center justify-center ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'}`}>
           <div className={`animate-spin rounded-full h-8 w-8 ${theme === 'light' ? 'border-t-2 border-b-2 border-blue-600' : 'border-t-2 border-b-2 border-purple-600'}`}></div>
-          <span className="ml-2">Loading...</span>
+          <span className="ml-2">Loading User Page...</span>
         </div>
     );
   }
@@ -406,7 +593,7 @@ export default function UserPage() {
   if (error) {
     return (
         <div className={`min-h-screen flex items-center justify-center ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'}`}>
-          <div className={`bg-${theme === 'light' ? 'white/70' : 'black/70'} border border-${theme === 'light' ? 'black/10' : 'white/10'} rounded-2xl p-6 text-center`}>
+          <div className={`${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-6 text-center`}>
             <h3 className="text-lg font-semibold mb-4">Error</h3>
             <p>{error}</p>
           </div>
@@ -414,11 +601,8 @@ export default function UserPage() {
     );
   }
 
-
-
   return (
       <div className={`relative min-h-screen ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito'] flex flex-col`}>
-
         {/* Background */}
         {theme === 'dark' && (
             <div className="absolute inset-0 z-0 opacity-30">
@@ -429,7 +613,7 @@ export default function UserPage() {
 
         {/* Popups */}
         {popup.visible && (
-            <div className={`fixed top-5 left-1/2 -translate-x-1/2 w-64 bg-${theme === 'light' ? 'white/90' : 'black/90'} border border-${theme === 'light' ? 'black/10' : 'white/10'} rounded-lg shadow-xl p-4 z-[9999] animate-fade-in`}>
+            <div className={`fixed top-5 left-1/2 -translate-x-1/2 w-64 ${theme === 'light' ? 'bg-white/90' : 'bg-black/90'} border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-lg shadow-xl p-4 z-[9999] animate-fade-in`}>
               <div className="flex items-center justify-center gap-3">
                 {popup.stage !== 'Done' ? (
                     <>
@@ -465,7 +649,7 @@ export default function UserPage() {
             </div>
 
             {dropdownOpen && (
-                <div className={`absolute right-0 mt-2 w-48 ${theme === 'light' ? 'bg-white/90' : 'bg-black/80'} border border-${theme === 'light' ? 'black/10' : 'white/10'} rounded-lg shadow-lg z-50`}>
+                <div className={`absolute right-0 mt-2 w-48 ${theme === 'light' ? 'bg-white/90' : 'bg-black/80'} border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-lg shadow-lg z-50`}>
                   <button onClick={handleThemeToggle} className={`w-full flex items-center gap-2 text-left px-4 py-2 ${theme === 'light' ? 'text-black hover:bg-blue-100' : 'text-white hover:bg-purple-600'}`}>
                     <SunMoon size={16} />
                     Theme
@@ -489,10 +673,7 @@ export default function UserPage() {
                         navigate("/settings");
                         setDropdownOpen(false);
                       }}
-                      className={`w-full flex items-center gap-2 text-left px-4 py-2
-    ${theme === 'light'
-                          ? 'text-black hover:bg-blue-100'
-                          : 'text-white hover:bg-purple-600'}`}
+                      className={`w-full flex items-center gap-2 text-left px-4 py-2 ${theme === 'light' ? 'text-black hover:bg-blue-100' : 'text-white hover:bg-purple-600'}`}
                   >
                     <Settings size={16} />
                     Settings
@@ -503,7 +684,7 @@ export default function UserPage() {
                         handleLogout();
                         setDropdownOpen(false);
                       }}
-                      className={`w-full flex items-center gap-2 text-left px-4 py-2 ${theme === 'light' ? 'text-black hover:bg-blue-100' : 'text-white hover:bg-purple-600'} border-t border-${theme === 'light' ? 'gray-200' : 'gray-700'}`}
+                      className={`w-full flex items-center gap-2 text-left px-4 py-2 ${theme === 'light' ? 'text-black hover:bg-blue-100' : 'text-white hover:bg-purple-600'} border-t ${theme === 'light' ? 'border-gray-200' : 'border-gray-700'}`}
                   >
                     <LogOut size={16} />
                     Logout
@@ -517,28 +698,23 @@ export default function UserPage() {
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
             {/* Sidebar */}
             <div className="lg:col-span-1 flex flex-col gap-6">
-              {/* User Info */}
-              <div className={`relative rounded-2xl border border-${theme === 'light' ? 'black/10' : 'white/10'} ${theme === 'light' ? 'bg-white/80' : 'bg-transparent from-purple-900/60 via-indigo-900/60 to-blue-900/60'} backdrop-blur-md shadow-xl p-6 text-center`}>
+              <div className={`relative rounded-2xl border ${theme === 'light' ? 'border-black/10 bg-white/80' : 'border-white/10 bg-transparent from-purple-900/60 via-indigo-900/60 to-blue-900/60'} backdrop-blur-md shadow-xl p-6 text-center`}>
                 {user?.avatar ? (
                     <img src={user.avatar} alt="Avatar" className="w-24 h-24 rounded-full object-cover mx-auto ring-4 ring-blue-500/40" />
                 ) : (
-                    <div className={`w-24 h-24 rounded-full ${theme === 'light' ? 'bg-blue-600/80' : 'bg-purple-600/80'} flex items-center justify-center mx-auto text-3xl font-bold shadow-md ring-4 ring-${theme === 'light' ? 'blue-500/40' : 'purple-500/40'}`}>
+                    <div className={`w-24 h-24 rounded-full ${theme === 'light' ? 'bg-blue-600/80' : 'bg-purple-600/80'} flex items-center justify-center mx-auto text-3xl font-bold shadow-md ring-4 ${theme === 'light' ? 'ring-blue-500/40' : 'ring-purple-500/40'}`}>
                       {user?.name?.[0] || '?'}
                     </div>
                 )}
                 <h3 className="mt-4 text-2xl font-bold tracking-wide">
                   Hello, {user?.name || 'User'}!
                 </h3>
-                <p className={`text-${theme === 'light' ? 'black/70' : 'white/70'} text-sm`}>{user?.email}</p>
+                <p className={`${theme === 'light' ? 'text-black/70' : 'text-white/70'} text-sm`}>{user?.email}</p>
               </div>
-
-
             </div>
 
             {/* Main content */}
             <div className="lg:col-span-3">
-
-              {/* Webhook */}
               <div className="flex flex-col lg:flex-row justify-between items-center mb-6 gap-4">
                 <div className="flex items-center gap-4">
                   <h2 className="text-2xl font-bold feedback-header">Your AI Feedbacks 🧠</h2>
@@ -553,10 +729,9 @@ export default function UserPage() {
                 </div>
               </div>
 
-              {/* Filters: Repo + Author + Search */}
+              {/* Filters */}
               <div className="flex flex-col lg:flex-row justify-between items-center mb-8 gap-4 flex-wrap">
                 <div className="flex items-center gap-4 flex-wrap">
-                  {/* Repository Dropdown */}
                   <div className="w-64">
                     <DropdownButton
                         id="repo-dropdown"
@@ -580,7 +755,6 @@ export default function UserPage() {
                     </DropdownButton>
                   </div>
 
-                  {/* Author Dropdown */}
                   <div className="w-64">
                     <DropdownButton
                         id="author-dropdown"
@@ -601,21 +775,81 @@ export default function UserPage() {
                     </DropdownButton>
                   </div>
 
-                  {/* PR ID Search */}
-                  <input
-                      type="text"
-                      placeholder="Search by PR ID"
-                      value={searchId}
-                      onChange={handleSearchId}
-                      className={`w-40 px-3 py-2 text-sm border border-${theme === 'light' ? 'gray-300' : 'gray-600'} rounded ${theme === 'light' ? 'bg-white text-black' : 'bg-gray-800 text-white'}`}
-                  />
+                  <div className="relative">
+                    <input
+                        type="text"
+                        placeholder="Search by PR ID"
+                        value={searchId}
+                        onChange={handleSearchId}
+                        className={`w-40 px-3 py-2 text-sm border ${theme === 'light' ? 'border-gray-300 bg-white text-black' : 'border-gray-600 bg-gray-800 text-white'} rounded ${isSearching ? 'pr-8' : ''}`}
+                    />
+                    {isSearching && (
+                        <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                          <div className={`animate-spin rounded-full h-4 w-4 border-2 ${theme === 'light' ? 'border-blue-600 border-t-transparent' : 'border-purple-600 border-t-transparent'}`}></div>
+                        </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Pagination info & controls */}
+              <div className="flex flex-col sm:flex-row justify-between items-center mb-6 gap-4">
+                <div className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
+                  Showing {feedbacks.length > 0 ? (currentPage * pageSize) + 1 : 0} - {Math.min((currentPage + 1) * pageSize, totalElements)} of {totalElements} feedbacks
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <select
+                      value={pageSize}
+                      onChange={(e) => handlePageSizeChange(Number(e.target.value))}
+                      className={`px-3 py-2 text-sm border rounded ${theme === 'light' ? 'border-gray-300 bg-white text-black' : 'border-gray-600 bg-gray-800 text-white'}`}
+                  >
+                    <option value="5">5 per page</option>
+                    <option value="10">10 per page</option>
+                    <option value="20">20 per page</option>
+                    <option value="50">50 per page</option>
+                  </select>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                        onClick={handlePreviousPage}
+                        disabled={!hasPrevious}
+                        className={`p-2 rounded transition ${
+                            hasPrevious
+                                ? theme === 'light'
+                                    ? 'bg-blue-600 text-white hover:bg-blue-700'
+                                    : 'bg-purple-600 text-white hover:bg-purple-700'
+                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                        }`}
+                    >
+                      <FaChevronLeft />
+                    </button>
+
+                    <span className={`px-4 py-2 text-sm ${theme === 'light' ? 'text-gray-700' : 'text-gray-300'}`}>
+                      Page {currentPage + 1} of {totalPages}
+                    </span>
+
+                    <button
+                        onClick={handleNextPage}
+                        disabled={!hasNext}
+                        className={`p-2 rounded transition ${
+                            hasNext
+                                ? theme === 'light'
+                                    ? 'bg-blue-600 text-white hover:bg-blue-700'
+                                    : 'bg-purple-600 text-white hover:bg-purple-700'
+                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                        }`}
+                    >
+                      <FaChevronRight />
+                    </button>
+                  </div>
                 </div>
               </div>
 
               {/* Feedback list */}
               <div className="mt-6 space-y-6">
                 {Object.entries(grouped).length === 0 ? (
-                    <div className={`text-center text-${theme === 'light' ? 'black/60' : 'white/60'} py-12`}>
+                    <div className={`text-center ${theme === 'light' ? 'text-black/60' : 'text-white/60'} py-12`}>
                       No feedback found.
                     </div>
                 ) : (
@@ -624,22 +858,22 @@ export default function UserPage() {
                           <h3 className="text-xl font-bold mb-4 text-indigo-400">{repo}</h3>
                           <div className="space-y-4">
                             {items.map(fb => (
-                                <div key={fb.id} className={`bg-${theme === 'light' ? 'white/60' : 'black/60'} border border-${theme === 'light' ? 'black/10' : 'white/10'} rounded-2xl p-4`}>
+                                <div key={fb.id} className={`${theme === 'light' ? 'bg-white/60' : 'bg-black/60'} border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-4`}>
                                   <div className="flex items-center justify-between">
                                     <div className="feedback-header-container flex items-center justify-between w-full">
-                                        <span className={`desktop-title font-semibold ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'}`}>
-                                          Pull Request #{fb.prId}
-                                        </span>
+                              <span className={`desktop-title font-semibold ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'}`}>
+                                Pull Request #{fb.prId}
+                              </span>
 
                                       <div className="mobile-title-container flex flex-col items-start">
-                                        <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'}`}>
-                                          PR #{fb.prId}
-                                        </span>
+                                <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'}`}>
+                                  PR #{fb.prId}
+                                </span>
                                       </div>
 
                                       <span className={`feedback-repo text-sm ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'} ml-2 truncate`}>
-                                        {fb.repository?.fullName || 'Unknown Repository'}
-                                      </span>
+                                {fb.repository?.fullName || 'Unknown Repository'}
+                              </span>
 
                                       <button
                                           onClick={() => toggleCollapse(fb.id)}
@@ -660,7 +894,7 @@ export default function UserPage() {
                                     </div>
                                     <ReactMarkdown
                                         remarkPlugins={[remarkGfm]}
-                                        components={{ p: ({ node, ...props }) => <p className={`text-${theme === 'light' ? 'black/90' : 'white/90'}`} {...props} /> }}
+                                        components={{ p: ({ node, ...props }) => <p className={`${theme === 'light' ? 'text-black/90' : 'text-white/90'}`} {...props} /> }}
                                     >
                                       {fb.comment}
                                     </ReactMarkdown>
@@ -672,9 +906,47 @@ export default function UserPage() {
                     ))
                 )}
               </div>
+
+              {/* Bottom pagination controls */}
+              {totalPages > 1 && (
+                  <div className="flex justify-center items-center gap-3 mt-8">
+                    <button
+                        onClick={handlePreviousPage}
+                        disabled={!hasPrevious}
+                        className={`px-4 py-2 rounded transition ${
+                            hasPrevious
+                                ? theme === 'light'
+                                    ? 'bg-blue-600 text-white hover:bg-blue-700'
+                                    : 'bg-purple-600 text-white hover:bg-purple-700'
+                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                        }`}
+                    >
+                      Previous
+                    </button>
+
+                    <span className={`px-4 py-2 text-sm ${theme === 'light' ? 'text-gray-700' : 'text-gray-300'}`}>
+                      Page {currentPage + 1} of {totalPages}
+                    </span>
+
+                    <button
+                        onClick={handleNextPage}
+                        disabled={!hasNext}
+                        className={`px-4 py-2 rounded transition ${
+                            hasNext
+                                ? theme === 'light'
+                                    ? 'bg-blue-600 text-white hover:bg-blue-700'
+                                    : 'bg-purple-600 text-white hover:bg-purple-700'
+                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                        }`}
+                    >
+                      Next
+                    </button>
+                  </div>
+              )}
             </div>
           </div>
         </main>
+
 
         {/* Floating Chat Button */}
         <button
@@ -726,7 +998,6 @@ export default function UserPage() {
                 </div>
               </div>
 
-              {/* ← Aici apare secțiunea cu select-ul AI când dai click pe rotiță */}
               {chatSettingsOpen && (
                   <div className={`p-4 border-b ${theme === 'light' ? 'bg-blue-50 border-blue-200' : 'bg-gray-800 border-gray-700'}`}>
                     <label className={`block text-sm font-medium mb-2 ${theme === 'light' ? 'text-gray-700' : 'text-gray-300'}`}>
@@ -888,14 +1159,13 @@ export default function UserPage() {
     animation: gradient-x 15s ease infinite;
   }
 
-  @keyframes fade-in {
-    0% { opacity: 0; margin-top: -10px; }
-    100% { opacity: 1; margin-top: 0; }
-  }
-  .animate-fade-in {
-    animation: fade-in 0.3s ease-out;
-    will-change: opacity, margin-top;
-  }
+          @keyframes fade-in {
+            0% { opacity: 0; margin-top: -10px; }
+            100% { opacity: 1; margin-top: 0; }
+          }
+          .animate-fade-in {
+            animation: fade-in 0.3s ease-out;
+          }
 
   @keyframes bounce {
     0%, 80%, 100% { transform: translateY(0); }
