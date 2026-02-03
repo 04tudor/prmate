@@ -4,7 +4,6 @@ import './index.css';
 import { ThemeProvider } from './contexts/ThemeContext'; 
 
 function App(){
-    console.log("Backend URL:", process.env.REACT_APP_BACKEND_URL);
     return (
       <ThemeProvider>
       <div className="App">

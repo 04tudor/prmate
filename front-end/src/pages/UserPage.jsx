@@ -26,6 +26,7 @@ export default function UserPage() {
   const [allAuthors, setAllAuthors] = useState([]);
   const [selectedRepo, setSelectedRepo] = useState('all');
   const [selectedAuthor, setSelectedAuthor] = useState(null);
+  const [selectedType, setSelectedType] = useState('all'); // 'all' | 'pr' | 'push'
   const [searchId, setSearchId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -87,6 +88,13 @@ export default function UserPage() {
       filtered = filtered.filter(f => f.prAuthorUsername === selectedAuthor);
     }
 
+    // Filtru tip: PR sau Push
+    if (selectedType === 'pr') {
+      filtered = filtered.filter(f => f.prId != null);
+    } else if (selectedType === 'push') {
+      filtered = filtered.filter(f => f.prId == null);
+    }
+
     // Filtru PR ID
     if (searchId) {
       const searchNum = parseInt(searchId, 10);
@@ -96,7 +104,7 @@ export default function UserPage() {
     }
 
     return filtered;
-  }, [feedbacks, selectedRepo, selectedAuthor, searchId]);
+  }, [feedbacks, selectedRepo, selectedAuthor, selectedType, searchId]);
 
   const grouped = useMemo(() => {
     if (selectedRepo !== 'all') {
@@ -581,6 +589,10 @@ export default function UserPage() {
     setThemeOptionsOpen(false);
   };
 
+  const isPush = (fb) => fb.prId == null;
+
+  const shortHash = (hash) => (hash ? hash.substring(0, 7) : 'unknown');
+
   if (loading) {
     return (
         <div className={`min-h-screen flex items-center justify-center ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'}`}>
@@ -732,6 +744,7 @@ export default function UserPage() {
               {/* Filters */}
               <div className="flex flex-col lg:flex-row justify-between items-center mb-8 gap-4 flex-wrap">
                 <div className="flex items-center gap-4 flex-wrap">
+                  {/* Repository filter */}
                   <div className="w-64">
                     <DropdownButton
                         id="repo-dropdown"
@@ -755,6 +768,7 @@ export default function UserPage() {
                     </DropdownButton>
                   </div>
 
+                  {/* Author filter */}
                   <div className="w-64">
                     <DropdownButton
                         id="author-dropdown"
@@ -775,20 +789,45 @@ export default function UserPage() {
                     </DropdownButton>
                   </div>
 
-                  <div className="relative">
-                    <input
-                        type="text"
-                        placeholder="Search by PR ID"
-                        value={searchId}
-                        onChange={handleSearchId}
-                        className={`w-40 px-3 py-2 text-sm border ${theme === 'light' ? 'border-gray-300 bg-white text-black' : 'border-gray-600 bg-gray-800 text-white'} rounded ${isSearching ? 'pr-8' : ''}`}
-                    />
-                    {isSearching && (
-                        <div className="absolute right-2 top-1/2 -translate-y-1/2">
-                          <div className={`animate-spin rounded-full h-4 w-4 border-2 ${theme === 'light' ? 'border-blue-600 border-t-transparent' : 'border-purple-600 border-t-transparent'}`}></div>
-                        </div>
-                    )}
+                  {/* Type filter: All / PR / Push */}
+                  <div className="w-48">
+                    <DropdownButton
+                        id="type-dropdown"
+                        title={selectedType === 'all' ? 'All Types' : selectedType === 'pr' ? ' Pull Request' : ' Push'}
+                        variant="outline-secondary"
+                        className="ai-dropdown w-full"
+                        menuVariant={theme === 'light' ? 'light' : 'dark'}
+                        onSelect={(type) => setSelectedType(type)}
+                    >
+                      <Dropdown.Item eventKey="all" active={selectedType === 'all'}>
+                        All Types
+                      </Dropdown.Item>
+                      <Dropdown.Item eventKey="pr" active={selectedType === 'pr'}>
+                         Pull Request
+                      </Dropdown.Item>
+                      <Dropdown.Item eventKey="push" active={selectedType === 'push'}>
+                         Push
+                      </Dropdown.Item>
+                    </DropdownButton>
                   </div>
+
+                  {/* Search by PR ID — only visible when type is 'all' or 'pr' */}
+                  {selectedType !== 'push' && (
+                      <div className="relative">
+                        <input
+                            type="text"
+                            placeholder="Search by PR ID"
+                            value={searchId}
+                            onChange={handleSearchId}
+                            className={`w-40 px-3 py-2 text-sm border ${theme === 'light' ? 'border-gray-300 bg-white text-black' : 'border-gray-600 bg-gray-800 text-white'} rounded ${isSearching ? 'pr-8' : ''}`}
+                        />
+                        {isSearching && (
+                            <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                              <div className={`animate-spin rounded-full h-4 w-4 border-2 ${theme === 'light' ? 'border-blue-600 border-t-transparent' : 'border-purple-600 border-t-transparent'}`}></div>
+                            </div>
+                        )}
+                      </div>
+                  )}
                 </div>
               </div>
 
@@ -861,19 +900,34 @@ export default function UserPage() {
                                 <div key={fb.id} className={`${theme === 'light' ? 'bg-white/60' : 'bg-black/60'} border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-4`}>
                                   <div className="flex items-center justify-between">
                                     <div className="feedback-header-container flex items-center justify-between w-full">
-                              <span className={`desktop-title font-semibold ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'}`}>
-                                Pull Request #{fb.prId}
-                              </span>
 
+                                      {/* Desktop title: date on left */}
+                                      <span className={`desktop-title font-semibold ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'}`}>
+                                        Created At {new Date(fb.createdAt).toLocaleDateString('ro-RO')} {new Date(fb.createdAt).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })}
+                                      </span>
+
+                                      {/* Mobile title: PR or Push label */}
                                       <div className="mobile-title-container flex flex-col items-start">
-                                <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'}`}>
-                                  PR #{fb.prId}
-                                </span>
+                                        <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'}`}>
+                                          {isPush(fb)
+                                              ? <> Push {shortHash(fb.commitHash)} by @{fb.prAuthorUsername}</>
+                                              : <> PR #{fb.prId} by @{fb.prAuthorUsername}</>
+                                          }
+                                        </span>
                                       </div>
 
+                                      {/* Badge: PR or Push — visible on desktop next to the date */}
+                                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-2 ${
+                                          isPush(fb)
+                                              ? theme === 'light' ? 'bg-orange-100 text-orange-700' : 'bg-orange-900/40 text-orange-300'
+                                              : theme === 'light' ? 'bg-blue-100 text-blue-700'   : 'bg-blue-900/40 text-blue-300'
+                                      }`}>
+                                        {isPush(fb) ? ' Push' : 'PR'}
+                                      </span>
+
                                       <span className={`feedback-repo text-sm ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'} ml-2 truncate`}>
-                                {fb.repository?.fullName || 'Unknown Repository'}
-                              </span>
+                                        {fb.repository?.fullName || 'Unknown Repository'}
+                                      </span>
 
                                       <button
                                           onClick={() => toggleCollapse(fb.id)}
@@ -889,8 +943,12 @@ export default function UserPage() {
                                       className={`overflow-hidden transition-all duration-300 ease-in-out`}
                                       style={{ maxHeight: (collapsedFeedbacks[fb.id] ?? true) ? '0px' : `${feedbackRefs.current[fb.id]?.scrollHeight || 'auto'}px` }}
                                   >
+                                    {/* Expanded detail line: adapts to PR vs Push */}
                                     <div className={`text-sm mb-2 ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
-                                      Created by @{fb.prAuthorUsername} at {new Date(fb.createdAt).toLocaleString()}
+                                      {isPush(fb)
+                                          ? <>Push by @{fb.prAuthorUsername} · Commit {shortHash(fb.commitHash)} · {new Date(fb.createdAt).toLocaleString()}</>
+                                          : <>PR #{fb.prId} by @{fb.prAuthorUsername} · {new Date(fb.createdAt).toLocaleString()}</>
+                                      }
                                     </div>
                                     <ReactMarkdown
                                         remarkPlugins={[remarkGfm]}
@@ -1150,14 +1208,14 @@ export default function UserPage() {
 
         {/* Global Styles */}
         <style jsx global>{`
-  @keyframes gradient-x {
-    0%, 100% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-  }
-  .animate-gradient-x {
-    background-size: 200% 200%;
-    animation: gradient-x 15s ease infinite;
-  }
+          @keyframes gradient-x {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+          }
+          .animate-gradient-x {
+            background-size: 200% 200%;
+            animation: gradient-x 15s ease infinite;
+          }
 
           @keyframes fade-in {
             0% { opacity: 0; margin-top: -10px; }
@@ -1167,51 +1225,51 @@ export default function UserPage() {
             animation: fade-in 0.3s ease-out;
           }
 
-  @keyframes bounce {
-    0%, 80%, 100% { transform: translateY(0); }
-    40% { transform: translateY(-8px); }
-  }
-  .animate-bounce {
-    animation: bounce 1.4s infinite;
-  }
+          @keyframes bounce {
+            0%, 80%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-8px); }
+          }
+          .animate-bounce {
+            animation: bounce 1.4s infinite;
+          }
 
-  .overflow-y-auto {
-    scroll-behavior: smooth;
-  }
+          .overflow-y-auto {
+            scroll-behavior: smooth;
+          }
 
-  .overflow-y-auto::-webkit-scrollbar {
-    width: 6px;
-  }
-  .overflow-y-auto::-webkit-scrollbar-track {
-    background: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
-    border-radius: 3px;
-  }
-  .overflow-y-auto::-webkit-scrollbar-thumb {
-    background: ${theme === 'light' ? '#d1d5db' : '#4b5563'};
-    border-radius: 3px;
-  }
-  .overflow-y-auto::-webkit-scrollbar-thumb:hover {
-    background: ${theme === 'light' ? '#9ca3af' : '#6b7280'};
-  }
+          .overflow-y-auto::-webkit-scrollbar {
+            width: 6px;
+          }
+          .overflow-y-auto::-webkit-scrollbar-track {
+            background: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
+            border-radius: 3px;
+          }
+          .overflow-y-auto::-webkit-scrollbar-thumb {
+            background: ${theme === 'light' ? '#d1d5db' : '#4b5563'};
+            border-radius: 3px;
+          }
+          .overflow-y-auto::-webkit-scrollbar-thumb:hover {
+            background: ${theme === 'light' ? '#9ca3af' : '#6b7280'};
+          }
 
-  
-  .prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 {
-    color: ${theme === 'light' ? '#1f2937' : '#ffffff'};
-  }
-  .prose p, .prose li {
-    color: ${theme === 'light' ? '#4b5563' : '#d1d5db'};
-  }
-  .prose code {
-    background-color: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
-    color: ${theme === 'light' ? '#1f2937' : '#f3f4f6'};
-    padding: 0.2em 0.4em;
-    border-radius: 0.25rem;
-  }
-  .prose pre {
-    background-color: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
-    color: ${theme === 'light' ? '#1f2937' : '#f3f4f6'};
-  }
-`}</style>
+
+          .prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 {
+            color: ${theme === 'light' ? '#1f2937' : '#ffffff'};
+          }
+          .prose p, .prose li {
+            color: ${theme === 'light' ? '#4b5563' : '#d1d5db'};
+          }
+          .prose code {
+            background-color: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
+            color: ${theme === 'light' ? '#1f2937' : '#f3f4f6'};
+            padding: 0.2em 0.4em;
+            border-radius: 0.25rem;
+          }
+          .prose pre {
+            background-color: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
+            color: ${theme === 'light' ? '#1f2937' : '#f3f4f6'};
+          }
+        `}</style>
       </div>
   );
 }

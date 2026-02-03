@@ -2,6 +2,7 @@ package com.review.reviewservice.service;
 
 import com.nimbusds.oauth2.sdk.util.StringUtils;
 import com.review.reviewservice.dto.RequestAuditDTO;
+import com.review.reviewservice.dto.RequestAuditDetailDTO;
 import com.review.reviewservice.mapper.RequestAuditMapper;
 import com.review.reviewservice.model.repository.RequestAuditRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -14,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-
+import java.util.Optional;
 
 @Service
 @Slf4j
@@ -30,7 +31,12 @@ public class RequestAuditService {
     }
 
     @Transactional(readOnly = true)
-    public Page<RequestAuditDTO> search(String username, Integer status, String method,
+    public Optional<RequestAuditDetailDTO> findById(Long id) {
+        return repository.findById(id).map(mapper::toDetailDto);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<RequestAuditDTO> search(String username, Integer status, String method, String path,
                                         LocalDateTime from, LocalDateTime to, Pageable pageable) {
 
         return repository.findAll((root, query, cb) -> {
@@ -44,6 +50,9 @@ public class RequestAuditService {
             }
             if (StringUtils.isNotBlank(method)) {
                 predicates.add(cb.equal(root.get("method"), method.toUpperCase()));
+            }
+            if (StringUtils.isNotBlank(path)) {
+                predicates.add(cb.like(cb.lower(root.get("path")), "%" + path.toLowerCase() + "%"));
             }
             if (from != null) {
                 predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), from));
@@ -71,6 +80,7 @@ public class RequestAuditService {
     public long countLastHours(int hours) {
         return repository.countByCreatedAtAfter(LocalDateTime.now().minusHours(hours));
     }
+
     @Transactional
     public long deleteOlderThan(LocalDateTime delBefore) {
         return repository.deleteByCreatedAtBefore(delBefore);

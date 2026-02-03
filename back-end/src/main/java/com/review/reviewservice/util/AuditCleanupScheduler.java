@@ -19,7 +19,7 @@ public class AuditCleanupScheduler {
     @Scheduled(cron = "0 0 4 * * ?")
     @Transactional
     public void cleanupOldLogs() {
-        LocalDateTime threshold = LocalDateTime.now().minusDays(30);
+        LocalDateTime threshold = LocalDateTime.now().minusDays(10);
         long deleted = auditService.deleteOlderThan(threshold);
         log.info("Daily clean Up audit: deleted {} data older than 10 days", deleted);
     }

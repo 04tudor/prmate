@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 @Data
-public class BitbucketWebhookPayload {
+public class BitbucketPullRequestPayload {
     @JsonProperty("eventKey")
     private String eventKey;
 

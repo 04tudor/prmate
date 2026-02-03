@@ -1,302 +1,97 @@
 package com.review.reviewservice.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.review.reviewservice.config.AiProperties;
+import com.review.reviewservice.constants.PriceConstants;
 import com.review.reviewservice.constants.PromptConstants;
-import com.review.reviewservice.constants.StringConstants;
+
 import com.review.reviewservice.dto.FileData;
-import com.review.reviewservice.dto.InlineComment;
 import com.review.reviewservice.dto.MessageDto;
-import com.review.reviewservice.exceptions.CodeReviewServiceException;
-import lombok.Data;
+import com.review.reviewservice.service.review.AiClient;
+import com.review.reviewservice.service.review.ReviewResponseService;
+import com.review.reviewservice.service.review.ReviewResult;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 
-import java.util.ArrayList;
+import java.math.BigDecimal;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class CodeReviewService {
-    private final AiProperties properties;
-    private final RestTemplate restTemplate;
-    private final ObjectMapper objectMapper;
+
+    private final AiClient aiClient;
+    private final ReviewResponseService reviewResponseService;
     private final AiPromptService promptService;
-    private static final String CONTENT_KEY = "content";
-    private static final String PARTS_KEY = "parts";
 
-    @Autowired
-    public CodeReviewService(AiProperties properties, RestTemplate restTemplate, ObjectMapper objectMapper,AiPromptService promptService) {
-        this.properties = properties;
-        this.restTemplate = restTemplate;
-        this.objectMapper = objectMapper;
-        this.promptService = promptService;
-    }
 
-    /**
-     * Engages in a friendly chat conversation with the specified AI model, using user context.
-     */
     public String chat(String aiName, String model, List<MessageDto> history) {
         if (history == null || history.isEmpty()) {
             log.warn("No chat history provided");
             return "Error: No chat history provided";
         }
 
+        String username = getCurrentUsername();
+
+        String promptTemplate = promptService.getPromptTemplate(
+                "chat_system_prompt",
+                PromptConstants.DEFAULT_CHAT_PROMPT
+        );
+
+        String systemPrompt = String.format(promptTemplate, aiName, username);
+
         try {
-            AiProperties.Provider provider = selectProvider(aiName);
-
-            Authentication auth = SecurityContextHolder.getContext() != null
-                    ? SecurityContextHolder.getContext().getAuthentication()
-                    : null;
-
-            String username = (auth != null && auth.getName() != null) ? auth.getName() : "anonymous";
-
-            String promptTemplate = promptService.getPromptTemplate(
-                    "chat_system_prompt",
-                    PromptConstants.DEFAULT_CHAT_PROMPT
-            );
-
-            String dynamicPrompt = String.format(promptTemplate, aiName, username);
-
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            ObjectNode body = objectMapper.createObjectNode();
-            String apiUrl = provider.getApiUrl();
-
-            if (isGemini(aiName)) {
-                apiUrl = apiUrl + "?key=" + provider.getApiKey();
-                buildGeminiRequestBody(body, dynamicPrompt, history);
-            } else if (isAnthropic(aiName)) {
-                headers.set("x-api-key", provider.getApiKey());
-                headers.set("anthropic-version", "2023-06-01");
-                buildAnthropicRequestBody(body,model, dynamicPrompt, history);
-            } else {
-                headers.setBearerAuth(provider.getApiKey());
-                buildDefaultRequestBody(body, model, dynamicPrompt, history);
-            }
-
-            HttpEntity<String> request = new HttpEntity<>(body.toString(), headers);
-            ResponseEntity<String> responseEntity =
-                    restTemplate.exchange(apiUrl, HttpMethod.POST, request, String.class);
-
-            String responseBody = responseEntity.getBody();
-            if (responseBody == null || responseBody.isBlank()) {
-                return "Error: Empty response body from " + aiName;
-            }
-
-            return extractContent(responseBody, aiName);
-
-        } catch (CodeReviewServiceException e) {
-            log.error("Error during {} chat: {}", aiName, e.getMessage(), e);
-            return "Error during " + aiName + " chat: " + e.getMessage();
-        } catch (RestClientException e) {
-            log.error("HTTP error during {} chat: {}", aiName, e.getMessage(), e);
-            return "Error during " + aiName + " chat (HTTP): " + e.getMessage();
+            return aiClient.callChat(aiName, model, systemPrompt, history);
         } catch (Exception e) {
-            log.error("Unexpected error during {} chat: {}", aiName, e.getMessage(), e);
+            log.error("Chat error with {}: {}", aiName, e.getMessage(), e);
             return "Error during " + aiName + " chat: " + e.getMessage();
         }
     }
 
-    private void buildGeminiRequestBody(ObjectNode body, String dynamicPrompt, List<MessageDto> history) {
-        ArrayNode contents = objectMapper.createArrayNode();
-        addSystemMessageForGemini(contents, dynamicPrompt);
-        addHistoryMessagesForGemini(contents, history);
-        body.set("contents", contents);
-        body.set("generationConfig", objectMapper.createObjectNode()
-                .put("temperature", 0.9)
-                .put("maxOutputTokens", 2048));
-    }
-
-    private void buildAnthropicRequestBody(ObjectNode body, String model, String dynamicPrompt, List<MessageDto> history) {
-        body.put("model", model);
-        body.put("max_tokens", 2048);
-        ArrayNode messages = objectMapper.createArrayNode();
-        messages.add(objectMapper.createObjectNode()
-                .put("role", "user")
-                .put("content", dynamicPrompt));
-        addHistoryMessages(messages, history);
-        body.set("messages", messages);
-    }
-
-    private void buildDefaultRequestBody(ObjectNode body, String model, String dynamicPrompt, List<MessageDto> history) {
-        ArrayNode messages = objectMapper.createArrayNode();
-        messages.add(
-                objectMapper.createObjectNode()
-                        .put("role", "system")
-                        .put(CONTENT_KEY, dynamicPrompt)
-        );
-        addHistoryMessages(messages, history);
-
-        body.set("messages", messages);
-        body.put("model", model);
-
-        if (isReasoningOrNewModel(model)) {
-            body.put("max_completion_tokens", 4096);
-        } else {
-            body.put("max_tokens", 2048);
-        }
-    }
-
-    private void addSystemMessageForGemini(ArrayNode contents, String dynamicPrompt) {
-        contents.add(
-                objectMapper.createObjectNode()
-                        .put("role", "user")
-                        .set(PARTS_KEY,
-                                objectMapper.createArrayNode()
-                                        .add(objectMapper.createObjectNode()
-                                                .put("text", dynamicPrompt)))
-        );
-    }
-
-    private void addHistoryMessagesForGemini(ArrayNode contents, List<MessageDto> history) {
-        for (MessageDto message : history) {
-            if (message.content() == null || message.role() == null) {
-                log.warn("Invalid message data: {}", message);
-                continue;
-            }
-            contents.add(
-                    objectMapper.createObjectNode()
-                            .put("role", message.role())
-                            .set(PARTS_KEY,
-                                    objectMapper.createArrayNode()
-                                            .add(objectMapper.createObjectNode()
-                                                    .put("text", message.content())))
-            );
-        }
-    }
-
-    private void addHistoryMessages(ArrayNode messages, List<MessageDto> history) {
-        for (MessageDto message : history) {
-            if (message.content() == null || message.role() == null) {
-                log.warn("Invalid message data: {}", message);
-                continue;
-            }
-            messages.add(
-                    objectMapper.createObjectNode()
-                            .put("role", message.role())
-                            .put(CONTENT_KEY, message.content())
-            );
-        }
-    }
-
-    @Data
-    public static class ReviewResult {
-        private String generalFeedback;
-        private List<InlineComment> inlineComments;
-    }
 
     public ReviewResult reviewFiles(List<FileData> files, String aiName, String model, List<String> aspects) {
-        ReviewResult result = new ReviewResult();
-        result.setInlineComments(new ArrayList<>());
-
         if (files == null || files.isEmpty()) {
             log.warn("No files provided for review");
-            result.setGeneralFeedback("Error: No files provided for review");
-            return result;
+            return ReviewResult.error("Error: No files provided for review");
         }
+
         if (aspects == null || aspects.isEmpty()) {
             log.warn("No aspects provided for review");
-            result.setGeneralFeedback("Error: No aspects provided for review");
-            return result;
+            return ReviewResult.error("Error: No aspects provided for review");
         }
 
         try {
-            AiProperties.Provider provider = selectProvider(aiName);
-            String apiUrl = provider.getApiUrl();
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            ObjectNode body = objectMapper.createObjectNode();
+            String systemPrompt = buildReviewSystemPrompt(aspects);
 
-            if (isGemini(aiName)) {
-                apiUrl = apiUrl + "?key=" + provider.getApiKey();
-                ArrayNode contents = buildGeminiContents(files, aspects);
-                body.set("contents", contents);
-                body.set("generationConfig", objectMapper.createObjectNode()
-                        .put("temperature", 0.7)
-                        .put("maxOutputTokens", 4096));
-            } else if (isAnthropic(aiName)) {
-                headers.set("x-api-key", provider.getApiKey());
-                headers.set("anthropic-version", "2023-06-01");
+            List<String> fileMessages = files.stream()
+                    .filter(f -> f.getPath() != null && f.getContent() != null)
+                    .map(f -> "File: " + f.getPath() + "\n```\n" + f.getContent() + "\n```")
+                    .collect(Collectors.toList());
 
-                body.put("model", model);
-                body.put("max_tokens", 4096);
+            String rawResponse = aiClient.callReview(aiName, model, systemPrompt, fileMessages);
 
-                ArrayNode messages = objectMapper.createArrayNode();
-                messages.add(objectMapper.createObjectNode()
-                        .put("role", "user")
-                        .put("content", buildSystemPrompt(aspects)));
+            int[] usage = reviewResponseService.extractUsage(rawResponse, aiName);
+            int inputTokens = usage[0];
+            int outputTokens = usage[1];
 
-                for (FileData file : files) {
-                    if (file == null || file.getPath() == null || file.getContent() == null) {
-                        log.warn("Invalid file data: {}", file);
-                        continue;
-                    }
-                    messages.add(objectMapper.createObjectNode()
-                            .put("role", "user")
-                            .put("content", "File: " + file.getPath() + "\n```java\n" + file.getContent() + "\n```"));
-                }
-
-                body.set("messages", messages);
-            } else {
-                headers.setBearerAuth(provider.getApiKey());
-
-                body.put("model", model);
-                ArrayNode messages = objectMapper.createArrayNode();
-
-                String dynamicPrompt = buildSystemPrompt(aspects);
-                messages.add(objectMapper.createObjectNode()
-                        .put("role", "system")
-                        .put(CONTENT_KEY, dynamicPrompt));
-
-                for (FileData file : files) {
-                    if (file == null || file.getPath() == null || file.getContent() == null) {
-                        log.warn("Invalid file data: {}", file);
-                        continue;
-                    }
-                    messages.add(objectMapper.createObjectNode()
-                            .put("role", "user")
-                            .put(CONTENT_KEY, "File: " + file.getPath() + "\n```java\n" + file.getContent() + "\n```"));
-                }
-                body.set("messages", messages);
-
-                if (isReasoningOrNewModel(model)) {
-                    body.put("max_completion_tokens", 4096);
-                } else {
-                    body.put("max_tokens", 4096);
-                }
+            if (inputTokens == 0) {
+                inputTokens = estimateInputTokens(systemPrompt, files);
             }
 
-            HttpEntity<String> request = new HttpEntity<>(body.toString(), headers);
-            ResponseEntity<String> responseEntity =
-                    restTemplate.exchange(apiUrl, HttpMethod.POST, request, String.class);
+            BigDecimal cost = BigDecimal.valueOf(PriceConstants.calculateCost(aiName, model, inputTokens, outputTokens));
 
-            String responseBody = responseEntity.getBody();
-            if (responseBody == null || responseBody.isBlank()) {
-                result.setGeneralFeedback("Error: Empty response body from " + aiName);
-                return result;
-            }
-            return parseResponse(responseBody, aiName);
+            return reviewResponseService.process(rawResponse, aiName, cost, inputTokens, outputTokens, files);
 
         } catch (Exception e) {
-            log.error("Error during {} review: {}", aiName, e.getMessage(), e);
-            result.setGeneralFeedback("Error during " + aiName + " review: " + e.getMessage());
-            return result;
+            log.error("Review error with {}: {}", aiName, e.getMessage(), e);
+            return ReviewResult.error("Error during " + aiName + " review: " + e.getMessage());
         }
     }
 
-    private String buildSystemPrompt(List<String> aspects) {
+    private String buildReviewSystemPrompt(List<String> aspects) {
         StringBuilder sb = new StringBuilder();
 
         String basePrompt = promptService.getPromptTemplate(
@@ -305,11 +100,10 @@ public class CodeReviewService {
         );
         sb.append(basePrompt).append("\n\n");
 
-        String aspectsResponseFormat = promptService.getPromptTemplate(
+        sb.append(promptService.getPromptTemplate(
                 "review_aspects_prompt",
                 PromptConstants.DEFAULT_REVIEW_ASPECTS_PROMPT
-        );
-        sb.append(aspectsResponseFormat).append("\n\n");
+        )).append("\n\n");
 
         if (!aspects.isEmpty()) {
             for (int i = 0; i < aspects.size(); i++) {
@@ -318,6 +112,7 @@ public class CodeReviewService {
             }
             sb.append("\n");
         }
+
         String scoreSectionTemplate = promptService.getPromptTemplate(
                 "review_score_prompt",
                 PromptConstants.DEFAULT_RATE_PROMPT
@@ -329,254 +124,32 @@ public class CodeReviewService {
         );
         sb.append(scoreSection).append("\n\n");
 
-        String inlineCommentsSection = promptService.getPromptTemplate(
+        sb.append(promptService.getPromptTemplate(
                 "review_inline_comments_prompt",
                 PromptConstants.DEFAULT_INLINE_COMMENTS_PROMPT
-        );
-        sb.append(inlineCommentsSection);
+        ));
 
         return sb.toString();
     }
 
-    private ReviewResult parseResponse(String response, String aiName) {
-        ReviewResult result = new ReviewResult();
-        result.setInlineComments(new ArrayList<>());
-
-        try {
-            JsonNode root = objectMapper.readTree(response);
-
-            String content = extractContent(root, aiName);
-
-            if (content == null || content.isBlank()) {
-                result.setGeneralFeedback("AI returned empty content");
-                log.warn("AI returned empty content for {}", aiName);
-                return result;
-            }
-
-            log.info("AI raw response length: {} characters", content.length());
-
-            int inputTokens = estimateTokens(response);
-            int outputTokens = estimateTokens(content);
-            double costUsd = calculateUsdCost(aiName, "unknown", inputTokens, outputTokens);
-
-            String costBlock = """
-
-                    ### Estimated Cost
-                     Tokens: %d , Total: $%.4f USD
-                    """.formatted(inputTokens+outputTokens, costUsd);
-
-            Pattern pattern = Pattern.compile("```json\\s*([\\s\\S]*?)\\s*```", Pattern.DOTALL);
-            Matcher matcher = pattern.matcher(content);
-
-            String generalFeedback;
-
-            if (matcher.find()) {
-                generalFeedback = content.substring(0, matcher.start()).trim();
-                String jsonBlock = matcher.group(1).trim();
-
-                try {
-                    ArrayNode array = objectMapper.readValue(jsonBlock, ArrayNode.class);
-                    int validCount = 0;
-
-                    for (JsonNode node : array) {
-                        if (!node.isObject()) continue;
-
-                        String path = node.path("path").asText(null);
-                        int line = node.path("lineNumber").asInt(-1);
-                        String comment = node.path("comment").asText(null);
-
-                        if (path != null && !path.isBlank() && line >= 1 && comment != null && !comment.isBlank()) {
-                            result.getInlineComments().add(new InlineComment(path.trim(), line, comment.trim()));
-                            validCount++;
-                        }
-                    }
-
-                    log.info("Parsed {} valid inline comments", validCount);
-                } catch (Exception e) {
-                    log.warn("Failed to parse inline comments JSON", e);
-                }
-            } else {
-                generalFeedback = content.trim();
-
-                try {
-                    JsonNode rootNode = objectMapper.readTree(content.trim());
-                    if (rootNode.isArray()) {
-                        int validCount = 0;
-
-                        for (JsonNode node : rootNode) {
-                            if (!node.isObject()) continue;
-
-                            String path = node.path("path").asText(null);
-                            int line = node.path("lineNumber").asInt(-1);
-                            String comment = node.path("comment").asText(null);
-
-                            if (path != null && !path.isBlank() && line >= 1 && comment != null && !comment.isBlank()) {
-                                result.getInlineComments().add(new InlineComment(path.trim(), line, comment.trim()));
-                                validCount++;
-                            }
-                        }
-
-                        log.info("Fallback parsing: found {} inline comments (pure JSON)", validCount);
-                        generalFeedback = "No general feedback section found (response was pure JSON)";
-                    }
-                } catch (Exception ignored) {
-
-                }
-            }
-
-            if (generalFeedback == null) generalFeedback = "";
-            String trimmedCost = costBlock.trim();
-            if (!generalFeedback.trim().endsWith(trimmedCost)) {
-                generalFeedback = (generalFeedback.isBlank() ? "" : generalFeedback + "\n") + trimmedCost;
-            }
-
-            result.setGeneralFeedback(generalFeedback.isBlank() ? "No feedback extracted" : generalFeedback.trim());
-
-        } catch (Exception e) {
-            log.error("Critical parsing error in parseResponse", e);
-            result.setGeneralFeedback("Parsing error: " + e.getMessage());
-        }
-
-        log.info("parseResponse finished → general feedback length: {}, inline comments count: {}",
-                result.getGeneralFeedback() != null ? result.getGeneralFeedback().length() : 0,
-                result.getInlineComments().size());
-
-        return result;
-    }
-
-    private ArrayNode buildGeminiContents(List<FileData> files, List<String> aspects) {
-        ArrayNode contents = objectMapper.createArrayNode();
-
-        contents.add(objectMapper.createObjectNode()
-                .put("role", "user")
-                .set(PARTS_KEY, objectMapper.createArrayNode()
-                        .add(objectMapper.createObjectNode().put("text", buildSystemPrompt(aspects)))));
+    private int estimateInputTokens(String systemPrompt, List<FileData> files) {
+        int totalChars = systemPrompt.length();
 
         for (FileData file : files) {
-            if (file == null || file.getContent() == null || file.getPath() == null) {
-                log.warn("Invalid file data: {}", file);
-                continue;
+            if (file.getPath() != null) {
+                totalChars += file.getPath().length();
             }
-            contents.add(objectMapper.createObjectNode()
-                    .put("role", "user")
-                    .set(PARTS_KEY, objectMapper.createArrayNode()
-                            .add(objectMapper.createObjectNode()
-                                    .put("text", "File: " + file.getPath() + "\n```java\n" + file.getContent() + "\n```"))));
-        }
-
-        return contents;
-    }
-
-    private AiProperties.Provider selectProvider(String aiName) {
-        if (aiName == null) {
-            throw new CodeReviewServiceException("AI name must not be null");
-        }
-        return switch (aiName.toLowerCase()) {
-            case StringConstants.CHATGPT -> properties.getChatgpt();
-            case StringConstants.ANTHROPIC -> properties.getAnthropic();
-            case StringConstants.GEMINI -> properties.getGemini();
-            default -> throw new CodeReviewServiceException("Unknown AI: " + aiName);
-        };
-    }
-
-    private boolean isGemini(String aiName) {
-        return StringConstants.GEMINI.equalsIgnoreCase(aiName);
-    }
-
-    private boolean isAnthropic(String aiName) {
-        return StringConstants.ANTHROPIC.equalsIgnoreCase(aiName);
-    }
-
-    /**
-     * Extracts content from the AI response based on the provider.
-     */
-    private String extractContent(String response, String aiName) {
-        try {
-            JsonNode root = objectMapper.readTree(response);
-            return extractContent(root, aiName);
-        } catch (Exception e) {
-            throw new CodeReviewServiceException("Failed to parse response from " + aiName, e);
-        }
-    }
-
-    private String extractContent(JsonNode root, String aiName) {
-        try {
-            if (root == null) return "";
-
-            if (isGemini(aiName)) {
-                JsonNode textNode = root.path("candidates")
-                        .path(0)
-                        .path("content")
-                        .path("parts")
-                        .path(0)
-                        .path("text");
-                return textNode.asText("");
+            if (file.getContent() != null) {
+                totalChars += file.getContent().length();
             }
-
-            if (isAnthropic(aiName)) {
-                JsonNode textNode = root.path("content").path(0).path("text");
-                return textNode.asText("");
-            }
-
-            JsonNode textNode = root.path("choices")
-                    .path(0)
-                    .path("message")
-                    .path("content");
-            return textNode.asText("");
-
-        } catch (Exception e) {
-            throw new CodeReviewServiceException("Failed to extract content from " + aiName, e);
-        }
-    }
-
-    private boolean isReasoningOrNewModel(String model) {
-        if (model == null) return false;
-        String lower = model.toLowerCase();
-        return lower.startsWith("o1")
-                || lower.startsWith("o3")
-                || lower.startsWith("o4")
-                || lower.startsWith("gpt-5")
-                || lower.contains("thinking")
-                || lower.contains("pro")
-                || lower.contains("reasoning");
-    }
-
-    private int estimateTokens(String text) {
-        if (text == null || text.isBlank()) return 0;
-        return Math.max(1, text.length() / 4);
-    }
-
-    private double calculateUsdCost(String aiName, String model, int inputTokens, int outputTokens) {
-        double inputPricePer1k;
-        double outputPricePer1k;
-
-        String lowerAiName = aiName.toLowerCase();
-
-        if (lowerAiName.contains(StringConstants.CHATGPT) || lowerAiName.contains("openai")) {
-            inputPricePer1k  = StringConstants.PRICE_CHATGPT_INPUT_PER_1K;
-            outputPricePer1k = StringConstants.PRICE_CHATGPT_OUTPUT_PER_1K;
-
-        } else if (lowerAiName.contains(StringConstants.ANTHROPIC)) {
-            inputPricePer1k  = StringConstants.PRICE_ANTHROPIC_INPUT_PER_1K;
-            outputPricePer1k = StringConstants.PRICE_ANTHROPIC_OUTPUT_PER_1K;
-
-            if (model != null && model.toLowerCase().contains("opus")) {
-                inputPricePer1k  = StringConstants.PRICE_ANTHROPIC_OPUS_INPUT_PER_1K;
-                outputPricePer1k = StringConstants.PRICE_ANTHROPIC_OPUS_OUTPUT_PER_1K;
-            }
-
-        } else if (lowerAiName.contains(StringConstants.GEMINI)) {
-            inputPricePer1k  = StringConstants.PRICE_GEMINI_INPUT_PER_1K;
-            outputPricePer1k = StringConstants.PRICE_GEMINI_OUTPUT_PER_1K;
-
-        } else {
-            inputPricePer1k  = StringConstants.PRICE_DEFAULT_INPUT_PER_1K;
-            outputPricePer1k = StringConstants.PRICE_DEFAULT_OUTPUT_PER_1K;
+            totalChars += 40; // simboluri  (File:, ```java\n, \n``` etc.)
         }
 
-        double inputCost  = (inputTokens  / 1000.0) * inputPricePer1k;
-        double outputCost = (outputTokens / 1000.0) * outputPricePer1k;
+        return Math.max(1, totalChars / 4);
+    }
 
-        return inputCost + outputCost;
+    private String getCurrentUsername() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return (auth != null && auth.getName() != null) ? auth.getName() : "anonymous";
     }
 }

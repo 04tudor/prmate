@@ -3,6 +3,7 @@ package com.review.reviewservice.config.oauth;
 import com.review.reviewservice.model.entity.User;
 import com.review.reviewservice.model.repository.UserRepository;
 import com.review.reviewservice.service.RepositorySyncService;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -15,6 +16,8 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 
 @Slf4j
 @Component
@@ -41,20 +44,52 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
 
         repositorySyncService.initialSync(user);
 
-        String redirectUrl = getRedirectUrl(request);
+        String redirectUrl = getRedirectUrl(request, response);
 
         response.sendRedirect(redirectUrl);
     }
 
-    private String getRedirectUrl(HttpServletRequest request) {
+    private String getRedirectUrl(HttpServletRequest request, HttpServletResponse response) {
+        String savedPath = null;
+
         HttpSession session = request.getSession(false);
         if (session != null) {
-            String savedPath = (String) session.getAttribute("REDIRECT_AFTER_LOGIN");
+
+            savedPath = (String) session.getAttribute("REDIRECT_AFTER_LOGIN");
             if (savedPath != null && !savedPath.isEmpty()) {
                 session.removeAttribute("REDIRECT_AFTER_LOGIN");
-                log.info("Found saved redirect path: {}", savedPath);
-                return frontendUrl + savedPath;
+            } else {
+                log.warn("REDIRECT_AFTER_LOGIN is null or empty in session");
             }
+        } else {
+            log.error(" Session is NULL - sessions not being preserved!");
+        }
+
+        if (savedPath == null || savedPath.isEmpty()) {
+            Cookie[] cookies = request.getCookies();
+            if (cookies != null) {
+                for (Cookie cookie : cookies) {
+                    if ("OAUTH_REDIRECT".equals(cookie.getName())) {
+                        try {
+                            savedPath = URLDecoder.decode(cookie.getValue(), StandardCharsets.UTF_8);
+
+                            cookie.setMaxAge(0);
+                            cookie.setPath("/api");
+                            response.addCookie(cookie);
+
+                            break;
+                        } catch (Exception e) {
+                            log.error("Failed to decode cookie: {}", e.getMessage());
+                        }
+                    }
+                }
+            } else {
+                log.warn("️ No cookies found in request");
+            }
+        }
+
+        if (savedPath != null && !savedPath.isEmpty()) {
+            return frontendUrl + savedPath;
         }
 
         return frontendUrl + "/user";

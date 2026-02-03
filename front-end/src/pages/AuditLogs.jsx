@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {getUserInfo, logoutUser} from '../api/user';
-import { getAllAuditLogs, filterAuditLogs, cleanupAuditLogs, getAuditStats } from '../api/audit';
-import {Menu, X, Filter, Trash2, BarChart3, ChevronLeft, ChevronRight, Search, ArrowLeft} from 'lucide-react';
+import { getAllAuditLogs, filterAuditLogs, cleanupAuditLogs, getAuditStats, getAuditLogById } from '../api/audit';
+import {Menu, X, Filter, Trash2, BarChart3, ChevronLeft, ChevronRight, Search, ArrowLeft, Eye} from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { FaSun, FaMoon } from 'react-icons/fa';
 
@@ -15,6 +15,9 @@ export default function AuditLogs() {
     const [filterOpen, setFilterOpen] = useState(false);
     const [error, setError] = useState(null);
     const [successMsg, setSuccessMsg] = useState(null);
+    const [selectedLog, setSelectedLog] = useState(null);
+    const [modalOpen, setModalOpen] = useState(false);
+    const [loadingDetail, setLoadingDetail] = useState(false);
     const navigate = useNavigate();
     const { theme, setTheme } = useTheme();
 
@@ -26,6 +29,7 @@ export default function AuditLogs() {
         username: '',
         status: '',
         method: '',
+        path: '',
         from: '',
         to: ''
     });
@@ -128,6 +132,7 @@ export default function AuditLogs() {
             username: '',
             status: '',
             method: '',
+            path: '',
             from: '',
             to: ''
         });
@@ -156,11 +161,9 @@ export default function AuditLogs() {
             setSuccessMsg(result);
             setTimeout(() => setSuccessMsg(null), 5000);
 
-
             const data = await getAllAuditLogs(currentPage, pageSize);
             setLogs(data.content || []);
             setTotalPages(data.totalPages || 0);
-
 
             const statsData = await getAuditStats();
             setStats(statsData);
@@ -169,6 +172,26 @@ export default function AuditLogs() {
             setError('Failed to cleanup logs');
             setTimeout(() => setError(null), 5000);
         }
+    };
+
+    const handleViewDetails = async (logId) => {
+        setLoadingDetail(true);
+        setModalOpen(true);
+        try {
+            const detailData = await getAuditLogById(logId);
+            setSelectedLog(detailData);
+        } catch (err) {
+            console.error('Failed to fetch log details:', err);
+            setError('Failed to load log details');
+            setModalOpen(false);
+        } finally {
+            setLoadingDetail(false);
+        }
+    };
+
+    const closeModal = () => {
+        setModalOpen(false);
+        setSelectedLog(null);
     };
 
     const getStatusColor = (status) => {
@@ -313,6 +336,120 @@ export default function AuditLogs() {
                 <div className="sm:hidden fixed inset-0 bg-black/50 z-40" onClick={toggleMenu}></div>
             )}
 
+            {/* Detail Modal */}
+            {modalOpen && (
+                <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={closeModal}>
+                    <div
+                        className={`${theme === 'light' ? 'bg-white' : 'bg-gray-900'} rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-2xl`}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className={`sticky top-0 ${theme === 'light' ? 'bg-blue-100' : 'bg-gray-800'} px-6 py-4 border-b ${theme === 'light' ? 'border-gray-200' : 'border-gray-700'} flex justify-between items-center`}>
+                            <h2 className={`text-2xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'}`}>
+                                Request Details
+                            </h2>
+                            <button
+                                onClick={closeModal}
+                                className={`p-2 rounded-full ${theme === 'light' ? 'hover:bg-gray-200' : 'hover:bg-gray-700'} transition-colors`}
+                            >
+                                <X size={24} className={theme === 'light' ? 'text-black' : 'text-white'} />
+                            </button>
+                        </div>
+
+                        <div className="p-6 overflow-y-auto max-h-[calc(90vh-80px)]">
+                            {loadingDetail ? (
+                                <div className="flex items-center justify-center py-12">
+                                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
+                                </div>
+                            ) : selectedLog ? (
+                                <div className="space-y-6">
+                                    {/* Basic Info */}
+                                    <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 ${theme === 'light' ? 'bg-gray-50' : 'bg-gray-800'} p-4 rounded-lg`}>
+                                        <div>
+                                            <span className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>Timestamp:</span>
+                                            <p className={`font-medium ${theme === 'light' ? 'text-black' : 'text-white'}`}>
+                                                {selectedLog.createdAt ? new Date(selectedLog.createdAt).toLocaleString() : 'N/A'}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <span className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>Username:</span>
+                                            <p className={`font-medium ${theme === 'light' ? 'text-black' : 'text-white'}`}>
+                                                {selectedLog.username || 'Anonymous'}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <span className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>Method:</span>
+                                            <p className={`font-bold ${getMethodColor(selectedLog.method)}`}>
+                                                {selectedLog.method}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <span className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>Status:</span>
+                                            <p className={`font-bold ${getStatusColor(selectedLog.status)}`}>
+                                                {selectedLog.status}
+                                            </p>
+                                        </div>
+                                        <div className="md:col-span-2">
+                                            <span className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>Path:</span>
+                                            <p className={`font-medium ${theme === 'light' ? 'text-black' : 'text-white'} break-all`}>
+                                                {selectedLog.path}{selectedLog.queryString && `?${selectedLog.queryString}`}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <span className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>Duration:</span>
+                                            <p className={`font-medium ${theme === 'light' ? 'text-black' : 'text-white'}`}>
+                                                {selectedLog.durationMs}ms
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <span className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>IP Address:</span>
+                                            <p className={`font-medium ${theme === 'light' ? 'text-black' : 'text-white'}`}>
+                                                {selectedLog.remoteAddr}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {/* Request Body */}
+                                    <div>
+                                        <h3 className={`text-lg font-semibold mb-2 ${theme === 'light' ? 'text-black' : 'text-white'}`}>
+                                            Request Body
+                                        </h3>
+                                        <div className={`${theme === 'light' ? 'bg-gray-50' : 'bg-gray-800'} p-4 rounded-lg overflow-x-auto`}>
+                                            {selectedLog.requestBody ? (
+                                                <pre className={`text-sm ${theme === 'light' ? 'text-black' : 'text-white'} whitespace-pre-wrap break-words`}>
+                                                    {JSON.stringify(selectedLog.requestBody, null, 2)}
+                                                </pre>
+                                            ) : (
+                                                <p className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'} italic`}>
+                                                    No request body
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Response Body */}
+                                    <div>
+                                        <h3 className={`text-lg font-semibold mb-2 ${theme === 'light' ? 'text-black' : 'text-white'}`}>
+                                            Response Body
+                                        </h3>
+                                        <div className={`${theme === 'light' ? 'bg-gray-50' : 'bg-gray-800'} p-4 rounded-lg overflow-x-auto`}>
+                                            {selectedLog.responseBody ? (
+                                                <pre className={`text-sm ${theme === 'light' ? 'text-black' : 'text-white'} whitespace-pre-wrap break-words`}>
+                                                    {JSON.stringify(selectedLog.responseBody, null, 2)}
+                                                </pre>
+                                            ) : (
+                                                <p className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'} italic`}>
+                                                    No response body
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : null}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Main Content */}
             <main className={`relative z-40 container mx-auto px-4 sm:px-8 py-8`}>
                 {/* Header */}
@@ -381,11 +518,11 @@ export default function AuditLogs() {
                             <span>Filter</span>
                         </button>
                         <button
-                            onClick={() => handleCleanup(30)}
+                            onClick={() => handleCleanup(10)}
                             className={`px-4 py-2 rounded-full flex items-center space-x-2 border ${theme === 'light' ? 'border-red-600 text-red-600 hover:bg-red-600 hover:text-white' : 'border-red-500 text-red-500 hover:bg-red-500 hover:text-white'} transition-all`}
                         >
                             <Trash2 size={18} />
-                            <span>Cleanup (30d)</span>
+                            <span>Cleanup (10d)</span>
                         </button>
                     </div>
                     <div className="flex items-center space-x-2">
@@ -418,6 +555,17 @@ export default function AuditLogs() {
                                     value={filters.username}
                                     onChange={handleFilterChange}
                                     placeholder="Enter username"
+                                    className={`w-full px-4 py-2 rounded-lg ${theme === 'light' ? 'bg-white border-black/20 text-black' : 'bg-gray-800 border-white/20 text-white'} border focus:outline-none`}
+                                />
+                            </div>
+                            <div>
+                                <label className={`block text-sm mb-2 ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Path</label>
+                                <input
+                                    type="text"
+                                    name="path"
+                                    value={filters.path}
+                                    onChange={handleFilterChange}
+                                    placeholder="e.g., /api/users"
                                     className={`w-full px-4 py-2 rounded-lg ${theme === 'light' ? 'bg-white border-black/20 text-black' : 'bg-gray-800 border-white/20 text-white'} border focus:outline-none`}
                                 />
                             </div>
@@ -499,6 +647,7 @@ export default function AuditLogs() {
                                 <th className={`px-4 py-3 text-left text-sm font-semibold ${theme === 'light' ? 'text-black' : 'text-white'}`}>Status</th>
                                 <th className={`px-4 py-3 text-left text-sm font-semibold ${theme === 'light' ? 'text-black' : 'text-white'}`}>Duration</th>
                                 <th className={`px-4 py-3 text-left text-sm font-semibold ${theme === 'light' ? 'text-black' : 'text-white'}`}>IP</th>
+                                <th className={`px-4 py-3 text-left text-sm font-semibold ${theme === 'light' ? 'text-black' : 'text-white'}`}>Actions</th>
                             </tr>
                             </thead>
                             <tbody className="divide-y divide-white/10">
@@ -524,6 +673,15 @@ export default function AuditLogs() {
                                     </td>
                                     <td className={`px-4 py-3 text-sm ${theme === 'light' ? 'text-black/80' : 'text-white/80'}`}>
                                         {log.remoteAddr || 'N/A'}
+                                    </td>
+                                    <td className={`px-4 py-3 text-sm`}>
+                                        <button
+                                            onClick={() => handleViewDetails(log.id)}
+                                            className={`p-2 rounded-lg ${theme === 'light' ? 'hover:bg-blue-100 text-blue-600' : 'hover:bg-purple-900/30 text-purple-400'} transition-colors`}
+                                            title="View Details"
+                                        >
+                                            <Eye size={18} />
+                                        </button>
                                     </td>
                                 </tr>
                             ))}

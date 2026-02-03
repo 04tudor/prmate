@@ -96,12 +96,10 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
                     (contentType.contains("application/json") || contentType.contains("application/problem+json"));
 
             try {
-                if (responseBodyStr.length() > 50000) {
-                    log.warn("Response body too large ({} chars), storing truncated raw text",
-                            responseBodyStr.length());
-                    responseBodyJson = objectMapper.createObjectNode()
-                            .put("raw", truncate(responseBodyStr, 4000))
-                            .put("original_size", responseBodyStr.length());
+                if (requestBodyStr.length() > RequestLoggingConstants.MAX_BODY_SIZE) {
+                    requestBodyJson = objectMapper.createObjectNode()
+                            .put("raw", truncate(requestBodyStr, RequestLoggingConstants.TRUNCATE_SIZE))
+                            .put("original_size", requestBodyStr.length());
                 } else if (isJsonContent) {
                     responseBodyJson = objectMapper.readTree(responseBodyStr);
                 } else {

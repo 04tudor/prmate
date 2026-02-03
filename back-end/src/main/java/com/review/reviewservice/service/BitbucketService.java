@@ -43,7 +43,6 @@ public class BitbucketService {
             throw new IllegalStateException("No valid Bitbucket token for user: " + username);
         }
 
-        // If token was expired, Spring already refreshed it using the stored refresh_token
         return authorizedClient.getAccessToken().getTokenValue();
     }
 
@@ -95,7 +94,7 @@ public class BitbucketService {
         return repos;
     }
 
-    public List<FileData> getModifiedFiles(BitbucketWebhookPayload payload, String username) {
+    public List<FileData> getModifiedFiles(BitbucketPullRequestPayload payload, String username) {
         String accessToken = getFreshAccessToken(username);
         HttpHeaders headers = createAuthHeaders(accessToken);
 
@@ -138,6 +137,75 @@ public class BitbucketService {
         return filterRelevantFiles(rawFiles);
     }
 
+    public List<FileData> getModifiedFilesFromPush(
+            BitbucketPushPayload payload,
+            String commitHash,
+            String username) {
+
+        String accessToken = getFreshAccessToken(username);
+        HttpHeaders headers = createAuthHeaders(accessToken);
+
+        List<FileData> rawFiles = new ArrayList<>();
+
+        try {
+            String diffstatUrl = String.format(
+                    "%s/repositories/%s/diffstat/%s",
+                    properties.getApiUrl(),
+                    payload.getRepository().getFullName(),
+                    commitHash
+            );
+
+            HttpEntity<Void> request = new HttpEntity<>(headers);
+
+            ResponseEntity<DiffstatResponse> diffstatResponse = restTemplate.exchange(
+                    URI.create(diffstatUrl),
+                    HttpMethod.GET,
+                    request,
+                    DiffstatResponse.class);
+
+            if (diffstatResponse.getBody() != null && diffstatResponse.getBody().getValues() != null) {
+                for (DiffstatEntry entry : diffstatResponse.getBody().getValues()) {
+                    FileInfo newFile = entry.getNewFile();
+
+
+                    if (newFile != null && newFile.getPath() != null) {
+                        String fileUrl = String.format(
+                                "%s/repositories/%s/src/%s/%s",
+                                properties.getApiUrl(),
+                                payload.getRepository().getFullName(),
+                                commitHash,
+                                newFile.getPath()
+                        );
+
+                        try {
+                            ResponseEntity<String> contentResponse = restTemplate.exchange(
+                                    URI.create(fileUrl),
+                                    HttpMethod.GET,
+                                    request,
+                                    String.class);
+
+                            String content = contentResponse.getBody();
+                            if (content != null) {
+                                rawFiles.add(new FileData(newFile.getPath(), content));
+                            }
+                        } catch (Exception e) {
+                            log.warn("Could not download file content: {} - {}",
+                                    newFile.getPath(), e.getMessage());
+                        }
+                    }
+                }
+            }
+
+        } catch (HttpClientErrorException e) {
+            log.error("Bitbucket API error (getModifiedFilesFromPush): status={}, response={}",
+                    e.getStatusCode(), e.getResponseBodyAsString());
+        } catch (Exception e) {
+            log.error("Error extracting modified files from push: {}", e.getMessage(), e);
+        }
+
+        return filterRelevantFiles(rawFiles);
+    }
+
     private List<FileData> filterRelevantFiles(List<FileData> allFiles) {
         if (allFiles.isEmpty()) return allFiles;
 
@@ -154,7 +222,7 @@ public class BitbucketService {
                 .collect(Collectors.toList());
     }
 
-    public void postCommentToPullRequest(BitbucketWebhookPayload payload, String comment, String username) {
+    public void postCommentToPullRequest(BitbucketPullRequestPayload payload, String comment, String username) {
         try {
             String accessToken = getFreshAccessToken(username);
             HttpHeaders headers = createAuthHeaders(accessToken);
@@ -185,8 +253,12 @@ public class BitbucketService {
         }
     }
 
-    public void postInlineCommentToPullRequest(BitbucketWebhookPayload payload, InlineComment inlineComment, String username) {
+    public void postInlineCommentToPullRequest(BitbucketPullRequestPayload payload, InlineComment inlineComment, String username) {
         try {
+            if (!inlineComment.isValid()) {
+                log.warn("Invalid inline comment: {}", inlineComment);
+                return;
+            }
             String accessToken = getFreshAccessToken(username);
             HttpHeaders headers = createAuthHeaders(accessToken);
 
@@ -199,24 +271,78 @@ public class BitbucketService {
 
             ObjectNode commentPayload = objectMapper.createObjectNode();
             ObjectNode contentNode = objectMapper.createObjectNode();
-            contentNode.put("raw", inlineComment.getComment());
+            contentNode.put("raw", inlineComment.comment());
             commentPayload.set("content", contentNode);
 
             ObjectNode inlineNode = objectMapper.createObjectNode();
-            inlineNode.put("path", inlineComment.getPath());
-            inlineNode.put("to", inlineComment.getLineNumber());
-            commentPayload.set("inline", inlineNode);
+            String normalizedPath = inlineComment.path()
+                    .trim()
+                    .replaceAll("^/+", "")
+                    .replaceAll("\\\\", "/");
 
+            inlineNode.put("path", normalizedPath);
+            inlineNode.put("to", inlineComment.lineNumber());
+            commentPayload.set("inline", inlineNode);
             HttpEntity<String> entity = new HttpEntity<>(
                     objectMapper.writeValueAsString(commentPayload), headers);
 
-            restTemplate.exchange(commentUrl, HttpMethod.POST, entity, String.class);
+            ResponseEntity<String> response = restTemplate.exchange(
+                    commentUrl, HttpMethod.POST, entity, String.class);
+
+            if (response.getStatusCode().is2xxSuccessful()) {
+                log.info("Inline comment posted successfully at {}:{}",
+                        normalizedPath, inlineComment.lineNumber());
+            } else {
+                log.warn("Unexpected response status: {}", response.getStatusCode());
+            }
 
         } catch (HttpClientErrorException e) {
-            log.error("Bitbucket API error (postInlineComment): status={}, response={}",
+            log.error("Bitbucket API error (postInlineComment): status={}, response={}, comment={}",
+                    e.getStatusCode(), e.getResponseBodyAsString(), inlineComment);
+
+            if (e.getStatusCode() == HttpStatus.BAD_REQUEST) {
+                log.error("Bad request - likely invalid line number {} or path '{}'",
+                        inlineComment.lineNumber(), inlineComment.path());
+            }
+        } catch (Exception e) {
+            log.error("Error posting inline comment: {}, comment: {}",
+                    e.getMessage(), inlineComment, e);
+        }
+    }
+
+    public void postCommentToCommit(
+            BitbucketPushPayload payload,
+            String commitHash,
+            String comment,
+            String username) {
+
+        try {
+            String accessToken = getFreshAccessToken(username);
+            HttpHeaders headers = createAuthHeaders(accessToken);
+
+            String commentUrl = String.format(
+                    "%s/repositories/%s/commit/%s/comments",
+                    properties.getApiUrl(),
+                    payload.getRepository().getFullName(),
+                    commitHash
+            );
+
+            ObjectNode payloadNode = objectMapper.createObjectNode();
+            ObjectNode contentNode = objectMapper.createObjectNode();
+            contentNode.put("raw", comment);
+            payloadNode.set("content", contentNode);
+
+            HttpEntity<String> entity = new HttpEntity<>(
+                    objectMapper.writeValueAsString(payloadNode), headers);
+
+            restTemplate.exchange(commentUrl, HttpMethod.POST, entity, String.class);
+            log.info("Comment posted successfully to commit {}", commitHash.substring(0, 7));
+
+        } catch (HttpClientErrorException e) {
+            log.error("Bitbucket API error (postCommentToCommit): status={}, response={}",
                     e.getStatusCode(), e.getResponseBodyAsString());
         } catch (Exception e) {
-            log.error("Error posting inline comment: {}", e.getMessage(), e);
+            log.error("Error posting commit comment: {}", e.getMessage(), e);
         }
     }
 }

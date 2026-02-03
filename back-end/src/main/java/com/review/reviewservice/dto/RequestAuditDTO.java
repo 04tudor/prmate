@@ -14,7 +14,5 @@ public class RequestAuditDTO {
     private String remoteAddr;
     private String status;
     private String durationMs;
-    // (la mărime/sensibilitate):
-//  private String requestBodySnippet;
-//  private String responseBodySnippet;
+
 }

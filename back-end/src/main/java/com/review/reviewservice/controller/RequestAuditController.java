@@ -1,6 +1,7 @@
 package com.review.reviewservice.controller;
 
 import com.review.reviewservice.dto.RequestAuditDTO;
+import com.review.reviewservice.dto.RequestAuditDetailDTO;
 import com.review.reviewservice.service.RequestAuditService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -20,7 +21,6 @@ public class RequestAuditController {
 
     private final RequestAuditService auditService;
 
-
     @GetMapping
     public Page<RequestAuditDTO> getAll(
             @PageableDefault(size = 50, sort = "createdAt", direction = Sort.Direction.DESC)
@@ -28,19 +28,25 @@ public class RequestAuditController {
         return auditService.findAll(pageable);
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<RequestAuditDetailDTO> getById(@PathVariable Long id) {
+        return auditService.findById(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
 
     @GetMapping("/filter")
     public Page<RequestAuditDTO> filter(
             @RequestParam(required = false) String username,
             @RequestParam(required = false) Integer status,
             @RequestParam(required = false) String method,
+            @RequestParam(required = false) String path,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
             @PageableDefault(size = 50, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
 
-        return auditService.search(username, status, method, from, to, pageable);
+        return auditService.search(username, status, method, path, from, to, pageable);
     }
-
 
     @DeleteMapping("/cleanup")
     public ResponseEntity<String> manualCleanup(
@@ -51,7 +57,6 @@ public class RequestAuditController {
 
         return ResponseEntity.ok("Deleted " + deleted + " data older than " + days + " days.");
     }
-
 
     @GetMapping("/stats")
     public ResponseEntity<StatsDTO> getStats() {

@@ -15,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -114,11 +115,14 @@ public class FeedbackService {
             String prAuthorUuid,
             String prAuthorUsername,
             String reviewedByUsername,
-            int rate
+            int rate,
+            String commitHash,
+            BigDecimal cost
     ) {
         Feedback feedback = new Feedback();
         feedback.setRepository(repository);
         feedback.setPrId(prId);
+        feedback.setCommitHash(commitHash);
         feedback.setRepoFullName(repository.getFullName());
         feedback.setComment(comment);
         feedback.setModel(model);
@@ -126,6 +130,7 @@ public class FeedbackService {
         feedback.setPrAuthorUsername(prAuthorUsername);
         feedback.setReviewedByUsername(reviewedByUsername);
         feedback.setRate(rate);
+        feedback.setCost(cost);
 
         Feedback saved = feedbackRepository.save(feedback);
         return feedbackMapper.toDto(saved);

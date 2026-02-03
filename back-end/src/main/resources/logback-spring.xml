@@ -1,24 +1,39 @@
 <configuration scan="true">
     <!--  Load file path from application.properties  -->
     <springProperty scope="context" name="LOG_PATH" source="logging.file.name"/>
-    <!--  Generate timestamp inside Logback  -->
-    <timestamp key="STARTUP_TS" datePattern="yyyy-MM-dd_HH-mm"/>
-    <!--  Compose final log file  -->
-    <property name="LOG_FILE" value="${LOG_PATH}-${STARTUP_TS}.log"/>
-    <appender name="FILE" class="ch.qos.logback.core.FileAppender">
-        <file>${LOG_FILE}</file>
-        <append>false</append>
+
+    <!-- FIȘIER PENTRU TOATE LOGURILE (fără filtrare, tot ce e în consolă) -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_PATH}.log</file>
+
+        <!-- Politica de rotație: pe bază de timp ȘI dimensiune -->
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <!-- Numele fișierelor arhivate -->
+            <fileNamePattern>${LOG_PATH}-%d{yyyy-MM-dd}-%i.log</fileNamePattern>
+
+            <!-- Când fișierul ajunge la 100MB, creează unul nou -->
+            <maxFileSize>100MB</maxFileSize>
+
+            <!-- Păstrează logurile din ultimele 30 zile -->
+            <maxHistory>30</maxHistory>
+
+            <!-- Dimensiunea totală maximă a tuturor logurilor: 1GB -->
+            <totalSizeCap>1GB</totalSizeCap>
+        </rollingPolicy>
+
         <encoder>
-            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} - %msg%n%ex{full}</pattern>
         </encoder>
     </appender>
+
+    <!-- CONSOLĂ CU CULORI (identic cu fișierul) -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
-            <pattern>
-                %d{HH:mm:ss.SSS} [%thread] %highlight(%-5level){FATAL=red bold, ERROR=red, WARN=yellow bold, INFO=green, DEBUG=blue, TRACE=cyan} %logger{36} - %msg%n
-            </pattern>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %highlight(%-5level){ERROR=red bold, WARN=yellow bold, INFO=green, DEBUG=blue} %logger{36} - %msg%n</pattern>
         </encoder>
     </appender>
+
+    <!-- ROOT LOGGER - INFO pentru a evita spam-ul -->
     <root level="INFO">
         <appender-ref ref="FILE"/>
         <appender-ref ref="CONSOLE"/>

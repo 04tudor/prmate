@@ -3,6 +3,7 @@ package com.review.reviewservice.model.entity;
 import jakarta.persistence.*;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Data
@@ -21,8 +22,11 @@ public class Feedback {
     @Column(name = "repo_full_name", nullable = false)
     private String repoFullName;
 
-    @Column(name = "pr_id", nullable = false)
+    @Column(name = "pr_id", nullable = true)
     private Long prId;
+
+    @Column(name = "commit_hash", length = 40, nullable = true)
+    private String commitHash;
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String comment;
@@ -44,6 +48,9 @@ public class Feedback {
 
     @Column(nullable = false)
     private int rate;
+
+    @Column(name = "cost", precision = 10, scale = 6)
+    private BigDecimal cost;
 
     @PrePersist
     public void prePersist() {

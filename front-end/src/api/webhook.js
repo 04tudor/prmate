@@ -24,7 +24,7 @@ export async function disableWebhookToken() {
         }
     );
     await handleResponse(response, 'failed to deactivate Webhook');
-    console.log('Webhook token dezactivat cu succes');
+    console.log('Webhook token setted inactive');
     return true;
 }
 export async function getActiveWebhookToken() {

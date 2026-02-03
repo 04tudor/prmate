@@ -10,27 +10,34 @@ export default function LoginPage() {
     document.body.className = theme === 'light' ? 'bg-white text-black' : 'bg-black text-white';
   }, [theme]);
 
-
   const handleLogin = () => {
-    const from = location.state?.from?.pathname || '/user';
+    // Prioritate 1: location.state de la ProtectedRoute
+    let redirectPath = location.state?.from?.pathname;
 
+    // Prioritate 2: sessionStorage (dacă userul a refreshat pagina)
+    if (!redirectPath) {
+      redirectPath = sessionStorage.getItem('redirectAfterLogin');
+    }
 
-    const redirectParam = from !== '/user' ? `?redirect=${encodeURIComponent(from)}` : '';
-    const oauthUrl = `${process.env.REACT_APP_BACKEND_URL}/oauth2/authorization/bitbucket-login${redirectParam}`;
+    // Prioritate 3: default
+    if (!redirectPath || redirectPath === '/login') {
+      redirectPath = '/user';
+    }
 
+    const oauthUrl = `${process.env.REACT_APP_BACKEND_URL}/oauth2/authorization/bitbucket-login?redirect=${encodeURIComponent(redirectPath)}`;
 
     window.location.href = oauthUrl;
   };
 
   return (
-    <div className={`relative min-h-screen ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito']`}>
-      {/* Animated Background (only for dark theme) */}
-      {theme === 'dark' && (
-        <div className="absolute inset-0 z-0 opacity-30">
-          <div className="absolute inset-0 bg-gradient-to-br from-purple-900 via-indigo-900 to-blue-900 animate-gradient-x"></div>
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-transparent via-black/50 to-black opacity-70"></div>
-        </div>
-      )}
+      <div className={`relative min-h-screen ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito']`}>
+        {/* Animated Background (only for dark theme) */}
+        {theme === 'dark' && (
+            <div className="absolute inset-0 z-0 opacity-30">
+              <div className="absolute inset-0 bg-gradient-to-br from-purple-900 via-indigo-900 to-blue-900 animate-gradient-x"></div>
+              <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-transparent via-black/50 to-black opacity-70"></div>
+            </div>
+        )}
 
         {/* Navbar */}
         <nav className={`relative z-50 px-4 sm:px-8 py-4 sm:py-6 flex justify-between items-center`}>
