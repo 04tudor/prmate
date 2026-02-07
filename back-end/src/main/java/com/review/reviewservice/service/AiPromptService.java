@@ -1,7 +1,7 @@
 package com.review.reviewservice.service;
 
-import com.review.reviewservice.dto.CreatePromptRequest;
-import com.review.reviewservice.dto.UpdatePromptRequest;
+import com.review.reviewservice.dto.ai.CreatePromptRequest;
+import com.review.reviewservice.dto.ai.UpdatePromptRequest;
 import com.review.reviewservice.model.entity.AiPrompt;
 import com.review.reviewservice.model.repository.AiPromptRepository;
 import lombok.extern.slf4j.Slf4j;

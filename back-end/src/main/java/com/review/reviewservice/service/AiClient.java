@@ -1,13 +1,14 @@
-package com.review.reviewservice.service.review;
+package com.review.reviewservice.service;
 
-
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.config.AiProperties;
 import com.review.reviewservice.constants.StringConstants;
-import com.review.reviewservice.dto.MessageDto;
+import com.review.reviewservice.dto.ai.MessageDto;
 import com.review.reviewservice.exceptions.CodeReviewServiceException;
+import com.review.reviewservice.model.entity.UserApiKey.AiProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.*;
@@ -25,20 +26,22 @@ public class AiClient {
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
     private final AiProperties properties;
+    private final UserApiKeyService userApiKeyService;
 
-    public String callChat(String aiName, String model, String systemPrompt, List<MessageDto> history) {
-        AiProperties.Provider provider = selectProvider(aiName);
-        String url = buildUrl(aiName, provider);
-        HttpHeaders headers = buildHeaders(aiName, provider);
+    public String callChat(String username, String aiName, String model, String systemPrompt, List<MessageDto> history) {
+        ProviderConfig config = getProviderConfig(username, aiName);
+        String url = buildUrl(aiName, config);
+        HttpHeaders headers = buildHeaders(aiName, config);
         ObjectNode body = buildChatBody(aiName, model, systemPrompt, history);
 
-        return execute(url, headers, body, aiName);
+        String rawResponse = execute(url, headers, body, aiName);
+        return extractContentFromResponse(rawResponse, aiName);
     }
 
-    public String callReview(String aiName, String model, String systemPrompt, List<String> fileContents) {
-        AiProperties.Provider provider = selectProvider(aiName);
-        String url = buildUrl(aiName, provider);
-        HttpHeaders headers = buildHeaders(aiName, provider);
+    public String callReview(String username, String aiName, String model, String systemPrompt, List<String> fileContents) {
+        ProviderConfig config = getProviderConfig(username, aiName);
+        String url = buildUrl(aiName, config);
+        HttpHeaders headers = buildHeaders(aiName, config);
         ObjectNode body = buildReviewBody(aiName, model, systemPrompt, fileContents);
 
         return execute(url, headers, body, aiName);
@@ -62,6 +65,16 @@ public class AiClient {
         }
     }
 
+    private ProviderConfig getProviderConfig(String username, String aiName) {
+        AiProperties.Provider provider = selectProvider(aiName);
+        AiProvider providerEnum = mapToProviderEnum(aiName);
+        String userApiKey = userApiKeyService.getApiKeyByUsernameOptional(username, providerEnum)
+                .orElseThrow(() -> new CodeReviewServiceException(
+                        "No API key configured for " + aiName + ". Please add your API key in settings or use another provider."
+                ));
+
+        return new ProviderConfig(provider.getApiUrl(), userApiKey);
+    }
 
     private AiProperties.Provider selectProvider(String aiName) {
         if (aiName == null) throw new IllegalArgumentException("AI name required");
@@ -73,24 +86,34 @@ public class AiClient {
         };
     }
 
-    private String buildUrl(String aiName, AiProperties.Provider provider) {
-        String url = provider.getApiUrl();
+    private AiProvider mapToProviderEnum(String aiName) {
+        return switch (aiName.toLowerCase()) {
+            case StringConstants.CHATGPT -> AiProvider.CHATGPT;
+            case StringConstants.ANTHROPIC -> AiProvider.ANTHROPIC;
+            case StringConstants.GEMINI -> AiProvider.GEMINI;
+            default -> throw new CodeReviewServiceException("Unknown AI: " + aiName);
+        };
+    }
+
+    private String buildUrl(String aiName, ProviderConfig config) {
+        String url = config.apiUrl();
         if (isGemini(aiName)) {
-            return url + "?key=" + provider.getApiKey();
+            return url + "?key=" + config.apiKey();
         }
         return url;
     }
 
-    private HttpHeaders buildHeaders(String aiName, AiProperties.Provider provider) {
+    private HttpHeaders buildHeaders(String aiName, ProviderConfig config) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
 
         if (isGemini(aiName)) {
+            // Gemini uses API key in URL
         } else if (isAnthropic(aiName)) {
-            headers.set("x-api-key", provider.getApiKey());
+            headers.set("x-api-key", config.apiKey());
             headers.set("anthropic-version", "2023-06-01");
         } else {
-            headers.setBearerAuth(provider.getApiKey());
+            headers.setBearerAuth(config.apiKey());
         }
         return headers;
     }
@@ -108,7 +131,7 @@ public class AiClient {
                     .put("maxOutputTokens", 2048));
         } else if (isAnthropic(aiName)) {
             body.put("model", model);
-            body.put("max_tokens", 2048);
+            body.put("max_tokens", 4096);
             ArrayNode messages = objectMapper.createArrayNode();
             messages.add(objectMapper.createObjectNode()
                     .put("role", "user")
@@ -212,4 +235,52 @@ public class AiClient {
                 lower.startsWith("gpt-5") || lower.contains("thinking") || lower.contains("pro") ||
                 lower.contains("reasoning");
     }
+    private String extractContentFromResponse(String rawJson, String aiName) {
+        if (rawJson == null || rawJson.trim().isEmpty()) {
+            return "";
+        }
+
+        try {
+            JsonNode root = objectMapper.readTree(rawJson);
+
+            if (isAnthropic(aiName)) {
+                JsonNode content = root.path("content");
+                if (content.isArray() && !content.isEmpty()) {
+                    JsonNode first = content.get(0);
+                    if (first.has("text")) {
+                        return first.path("text").asText("");
+                    }
+                }
+                return content.asText("");
+            }
+            else if (isGemini(aiName)) {
+                JsonNode candidates = root.path("candidates");
+                if (candidates.isArray() && !candidates.isEmpty()) {
+                    JsonNode candidate = candidates.get(0);
+                    return candidate.path("content")
+                            .path("parts")
+                            .get(0)
+                            .path("text")
+                            .asText("");
+                }
+                return "";
+            }
+
+            else {
+                JsonNode choices = root.path("choices");
+                if (choices.isArray() && !choices.isEmpty()) {
+                    return choices.get(0)
+                            .path("message")
+                            .path("content")
+                            .asText("");
+                }
+                return root.path("choices").get(0).path("text").asText("");
+            }
+        } catch (Exception e) {
+            log.error("Failed to extract content from {} response: {} | raw: {}",
+                    aiName, e.getMessage(), rawJson.length() > 300 ? rawJson.substring(0, 300) + "..." : rawJson);
+            return "Error extracting response content from " + aiName;
+        }
+    }
+    private record ProviderConfig(String apiUrl, String apiKey) {}
 }

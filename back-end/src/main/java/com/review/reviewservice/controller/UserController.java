@@ -1,14 +1,11 @@
 package com.review.reviewservice.controller;
 
 import com.review.reviewservice.constants.StringConstants;
-import com.review.reviewservice.dto.FeedbackDto;
 import com.review.reviewservice.dto.UserDto;
 import com.review.reviewservice.model.entity.*;
-import com.review.reviewservice.model.repository.FeedbackRepository;
 import com.review.reviewservice.model.repository.UserRepository;
 import com.review.reviewservice.model.repository.AiModelRepository;
 import com.review.reviewservice.model.repository.WebhookTokenRepository;
-import com.review.reviewservice.service.FeedbackService;
 import com.review.reviewservice.service.UserService;
 import com.review.reviewservice.service.WebhookTokenService;
 import lombok.extern.slf4j.Slf4j;
@@ -31,8 +28,6 @@ public class UserController {
     private final UserRepository userRepository;
     private final AiModelRepository aiModelRepository;
     private final WebhookTokenRepository webhookTokenRepository;
-    private final FeedbackRepository feedbackRepository;
-    private final FeedbackService feedbackService;
     private final UserService userService;
     private final WebhookTokenService webhookTokenService;
 
@@ -40,15 +35,11 @@ public class UserController {
     public UserController(UserRepository userRepository,
                           AiModelRepository aiModelRepository,
                           WebhookTokenRepository webhookTokenRepository,
-                          FeedbackRepository feedbackRepository,
-                          FeedbackService feedbackService,
                           UserService userService,
                           WebhookTokenService webhookTokenService) {
         this.userRepository = userRepository;
         this.aiModelRepository = aiModelRepository;
         this.webhookTokenRepository = webhookTokenRepository;
-        this.feedbackRepository = feedbackRepository;
-        this.feedbackService = feedbackService;
         this.userService = userService;
         this.webhookTokenService=webhookTokenService;
     }
@@ -152,6 +143,7 @@ public class UserController {
 
         return ResponseEntity.ok(Map.of("token", wt.getToken()));
     }
+
     @DeleteMapping("/webhook-token/inactive")
     public ResponseEntity<Map<String, Object>> deleteAllInactiveWebhookTokens(
             @AuthenticationPrincipal OAuth2User oauthUser) {
@@ -168,56 +160,9 @@ public class UserController {
         body.put("deletedCount", deleted);
         body.put("message", deleted == 0
                 ? "No inactive webhook tokens found to delete."
-                : deleted + "inactive webhook tokens have been deleted");
+                : deleted + " inactive webhook tokens have been deleted");
 
         return ResponseEntity.ok(body);
-    }
-
-
-    @GetMapping("/feedbacks")
-    public ResponseEntity<Map<String, Object>> getMyFeedbacks(
-            @AuthenticationPrincipal OAuth2User oauthUser,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-
-        String username = getCurrentUsername(oauthUser);
-
-        Map<String, Object> response = feedbackService.getByUserPaginated(username, page, size);
-
-        return ResponseEntity.ok(response);
-    }
-
-    @GetMapping("/feedbacks/metadata")
-    public ResponseEntity<Map<String, Object>> getFeedbacksMetadata(
-            @AuthenticationPrincipal OAuth2User oauthUser) {
-
-        String username = getCurrentUsername(oauthUser);
-
-        Map<String, Object> metadata = feedbackService.getFeedbacksMetadata(username);
-
-        return ResponseEntity.ok(metadata);
-    }
-
-    @GetMapping("/repositories")
-    public ResponseEntity<List<String>> getMyFeedbackRepositories(@AuthenticationPrincipal OAuth2User oauthUser) {
-        String username = getCurrentUsername(oauthUser);
-        List<String> repos = feedbackRepository.findDistinctRepoFullNamesByReviewedByUsername(username);
-        return ResponseEntity.ok(repos);
-    }
-
-    @GetMapping("/my-feedbacks/repo/{repoFullName}")
-    public ResponseEntity<List<FeedbackDto>> getMyFeedbacksByRepo(
-            @PathVariable String repoFullName,
-            @AuthenticationPrincipal OAuth2User oauthUser) {
-
-        String currentUsername = getCurrentUsername(oauthUser);
-
-        List<FeedbackDto> feedbacks = feedbackService.getByRepositoryAndPrAuthor(
-                repoFullName, currentUsername);
-
-
-
-        return ResponseEntity.ok(feedbacks);
     }
 
     private String getCurrentUsername(OAuth2User oauthUser) {

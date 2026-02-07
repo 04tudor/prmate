@@ -1,4 +1,4 @@
-package com.review.reviewservice.dto;
+package com.review.reviewservice.dto.ai;
 
 public record ChatResponseDto(
         String reply

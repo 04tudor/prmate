@@ -1,4 +1,4 @@
-package com.review.reviewservice.dto;
+package com.review.reviewservice.dto.bitbucket;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;

@@ -2,16 +2,19 @@ package com.review.reviewservice.service;
 
 import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.FeedbackDto;
+import com.review.reviewservice.dto.FeedbackStatus;
 import com.review.reviewservice.mapper.FeedbackMapper;
 import com.review.reviewservice.model.entity.Feedback;
 import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.entity.User;
 import com.review.reviewservice.model.repository.FeedbackRepository;
 import com.review.reviewservice.model.repository.UserRepository;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,9 +48,46 @@ public class FeedbackService {
                 .collect(Collectors.toList());
     }
 
-    public Map<String, Object> getByUserPaginated(String username, int page, int size) {
+    public Map<String, Object> getByUserPaginated(
+            String username,
+            int page,
+            int size,
+            String repository,
+            String author,
+            String type,
+            Long prId) {
+
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<Feedback> feedbackPage = feedbackRepository.findByReviewedByUsername(username, pageable);
+
+        Specification<Feedback> spec = (root, query, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            predicates.add(criteriaBuilder.equal(root.get("reviewedByUsername"), username));
+
+            if (repository != null && !repository.equals("all")) {
+                predicates.add(criteriaBuilder.equal(root.get("repository").get("fullName"), repository));
+            }
+
+            if (author != null && !author.isEmpty()) {
+                predicates.add(criteriaBuilder.equal(root.get("prAuthorUsername"), author));
+            }
+
+            if (type != null && !type.equals("all")) {
+                if (type.equals("pr")) {
+                    predicates.add(criteriaBuilder.isNotNull(root.get("prId")));
+                } else if (type.equals("push")) {
+                    predicates.add(criteriaBuilder.isNull(root.get("prId")));
+                }
+            }
+
+            if (prId != null) {
+                predicates.add(criteriaBuilder.equal(root.get("prId"), prId));
+            }
+
+            return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<Feedback> feedbackPage = feedbackRepository.findAll(spec, pageable);
 
         List<FeedbackDto> feedbacks = feedbackPage.getContent().stream()
                 .map(feedbackMapper::toDto)
@@ -62,6 +102,10 @@ public class FeedbackService {
         response.put("hasPrevious", feedbackPage.hasPrevious());
 
         return response;
+    }
+
+    public Map<String, Object> getByUserPaginated(String username, int page, int size) {
+        return getByUserPaginated(username, page, size, null, null, null, null);
     }
 
     public Map<String, Object> getFeedbacksMetadata(String username) {
@@ -104,6 +148,46 @@ public class FeedbackService {
         }
 
         feedbackRepository.delete(feedback);
+    }
+    public boolean existsCompletedFeedback(Long prId, String repoFullName, String username) {
+        return feedbackRepository.existsByPrIdAndRepoFullNameAndReviewedByUsernameAndStatus(
+                prId, repoFullName, username, FeedbackStatus.COMPLETED
+        );
+    }
+
+    public void deleteFailedFeedback(Long prId, String repoFullName, String username) {
+        feedbackRepository.deleteByPrIdAndRepoFullNameAndReviewedByUsernameAndStatus(
+                prId, repoFullName, username, FeedbackStatus.FAILED);
+    }
+    @Transactional
+    public void updateFeedbackAsFailed(Long feedbackId, String errorMessage) {
+        Feedback feedback = feedbackRepository.findById(feedbackId)
+                .orElseThrow(() -> new IllegalArgumentException("Feedback not found: " + feedbackId));
+
+        feedback.setComment(errorMessage);
+        feedback.setStatus(FeedbackStatus.FAILED);
+        feedbackRepository.save(feedback);
+    }
+
+    @Transactional
+    public void saveWithStatus(Long prId, RepositoryEntity repository, String comment,
+                               String model, String authorUuid, String authorDisplayName,
+                               String username, int rate, String commitHash,
+                               BigDecimal cost, FeedbackStatus status) {
+        Feedback entity = new Feedback();
+        entity.setPrId(prId);
+        entity.setRepository(repository);
+        entity.setComment(comment);
+        entity.setModel(model);
+        entity.setPrAuthorUuid(authorUuid);
+        entity.setPrAuthorUsername(authorDisplayName);
+        entity.setReviewedByUsername(username);
+        entity.setRate(rate);
+        entity.setCommitHash(commitHash);
+        entity.setCost(cost);
+        entity.setStatus(status);
+
+        feedbackRepository.save(entity);
     }
 
     @Transactional

@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate , Link } from 'react-router-dom';
 import {getUserInfo, logoutUser} from '../api/user';
 import {
-    getAllPrompts,
     getPromptsByKey,
     createPrompt,
     updatePrompt,
@@ -519,9 +518,6 @@ export default function PromptsPage() {
                                         } font-mono text-sm`}
                                         placeholder="Enter prompt template"
                                     />
-                                    <p className={`mt-2 text-xs ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
-                                        Use %s for placeholders (e.g., AI name, username)
-                                    </p>
                                 </div>
 
                                 {/* Active Status */}

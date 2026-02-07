@@ -1,7 +1,7 @@
 package com.review.reviewservice.controller;
 
-import com.review.reviewservice.dto.ChatRequestDto;
-import com.review.reviewservice.dto.ChatResponseDto;
+import com.review.reviewservice.dto.ai.ChatRequestDto;
+import com.review.reviewservice.dto.ai.ChatResponseDto;
 import com.review.reviewservice.service.ChatService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;

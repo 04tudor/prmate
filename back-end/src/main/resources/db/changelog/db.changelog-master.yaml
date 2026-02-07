@@ -71,3 +71,9 @@ databaseChangeLog:
   - include:
       file: changes/024-add-cost-column-feedback-table.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/025-add-status-column-feedback-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/026-create-userApiKey-table.sql
+      relativeToChangelogFile: true

@@ -83,6 +83,7 @@ public class SecurityConfig {
                         .requestMatchers("/user/**").authenticated()
                         .requestMatchers("/repositories/**").authenticated()
                         .requestMatchers("/prompts/**").authenticated()
+                        .requestMatchers("/settings/**").authenticated()
 
                         .requestMatchers("/admin/**").hasRole("ADMIN")
 

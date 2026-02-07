@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.config.BitbucketProperties;
 import com.review.reviewservice.constants.ReviewConstants;
 import com.review.reviewservice.dto.*;
+import com.review.reviewservice.dto.bitbucket.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.*;
@@ -19,6 +20,7 @@ import org.springframework.web.client.RestTemplate;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -289,11 +291,9 @@ public class BitbucketService {
             ResponseEntity<String> response = restTemplate.exchange(
                     commentUrl, HttpMethod.POST, entity, String.class);
 
-            if (response.getStatusCode().is2xxSuccessful()) {
-                log.info("Inline comment posted successfully at {}:{}",
-                        normalizedPath, inlineComment.lineNumber());
-            } else {
+            if (!response.getStatusCode().is2xxSuccessful()) {
                 log.warn("Unexpected response status: {}", response.getStatusCode());
+
             }
 
         } catch (HttpClientErrorException e) {
@@ -345,4 +345,216 @@ public class BitbucketService {
             log.error("Error posting commit comment: {}", e.getMessage(), e);
         }
     }
+    public List<FileData> getModifiedFilesForPR(String repoFullName, Long prId, String username) {
+        try {
+            String url = String.format(
+                    "%s/repositories/%s/pullrequests/%d/diffstat",
+                    properties.getApiUrl(),
+                    repoFullName,
+                    prId
+            );
+
+            String response = callBitbucketApi(url, username);
+            return parseFilesFromDiffstat(response, repoFullName, username);
+
+        } catch (Exception e) {
+            log.error("Error fetching files for PR #{}: {}", prId, e.getMessage(), e);
+            throw new RuntimeException("Failed to fetch PR files", e);
+        }
+    }
+
+    public List<FileData> getModifiedFilesForCommit(String repoFullName, String commitHash, String username) {
+        try {
+            String url = String.format(
+                    "%s/repositories/%s/diffstat/%s",
+                    properties.getApiUrl(),
+                    repoFullName,
+                    commitHash
+            );
+
+            String response = callBitbucketApi(url, username);
+            return parseFilesFromDiffstat(response, repoFullName, username);
+
+        } catch (Exception e) {
+            log.error("Error fetching files for commit {}: {}", commitHash, e.getMessage(), e);
+            throw new RuntimeException("Failed to fetch commit files", e);
+        }
+    }
+
+    public void postCommentToPR(String repoFullName, Long prId, String comment, String username) {
+        try {
+            String url = String.format(
+                    "%s/repositories/%s/pullrequests/%d/comments",
+                    properties.getApiUrl(),
+                    repoFullName,
+                    prId
+            );
+
+            Map<String, Object> body = Map.of("content", Map.of("raw", comment));
+            callBitbucketApiPost(url, body, username);
+
+        } catch (Exception e) {
+            log.error("Error posting comment to PR #{}: {}", prId, e.getMessage(), e);
+            throw new RuntimeException("Failed to post PR comment", e);
+        }
+    }
+
+    public void postCommentToCommit(String repoFullName, String commitHash, String comment, String username) {
+        try {
+            String url = String.format(
+                    "%s/repositories/%s/commit/%s/comments",
+                    properties.getApiUrl(),
+                    repoFullName,
+                    commitHash
+            );
+
+            Map<String, Object> body = Map.of("content", Map.of("raw", comment));
+            callBitbucketApiPost(url, body, username);
+
+        } catch (Exception e) {
+            log.error("Error posting comment to commit {}: {}", commitHash, e.getMessage(), e);
+            throw new RuntimeException("Failed to post commit comment", e);
+        }
+    }
+
+    public void postInlineCommentsToPR(String repoFullName, Long prId,
+                                       List<InlineComment> comments, String username) {
+        for (InlineComment comment : comments) {
+            try {
+                String url = String.format(
+                        "%s/repositories/%s/pullrequests/%d/comments",
+                        properties.getApiUrl(),
+                        repoFullName,
+                        prId
+                );
+
+                String normalizedPath = comment.path()
+                        .trim()
+                        .replaceAll("^/+", "")
+                        .replaceAll("\\\\", "/");
+
+                Map<String, Object> body = Map.of(
+                        "content", Map.of("raw", comment.comment()),
+                        "inline", Map.of(
+                                "path", normalizedPath,
+                                "to", comment.lineNumber()
+                        )
+                );
+
+                callBitbucketApiPost(url, body, username);
+                log.info("Posted inline comment to {}:{}", normalizedPath, comment.lineNumber());
+
+            } catch (Exception e) {
+                log.warn("Failed to post inline comment to {}: {}", comment.path(), e.getMessage());
+            }
+        }
+    }
+
+
+    private String callBitbucketApi(String url, String username) {
+        try {
+            String accessToken = getFreshAccessToken(username);
+            HttpHeaders headers = createAuthHeaders(accessToken);
+            HttpEntity<Void> request = new HttpEntity<>(headers);
+
+            ResponseEntity<String> response = restTemplate.exchange(
+                    url,
+                    HttpMethod.GET,
+                    request,
+                    String.class
+            );
+
+            return response.getBody();
+        } catch (Exception e) {
+            log.error("Error calling Bitbucket API {}: {}", url, e.getMessage(), e);
+            throw new RuntimeException("Bitbucket API call failed", e);
+        }
+    }
+
+    private void callBitbucketApiPost(String url, Map<String, Object> body, String username) {
+        try {
+            String accessToken = getFreshAccessToken(username);
+            HttpHeaders headers = createAuthHeaders(accessToken);
+
+            String jsonBody = objectMapper.writeValueAsString(body);
+            HttpEntity<String> request = new HttpEntity<>(jsonBody, headers);
+
+            restTemplate.exchange(
+                    url,
+                    HttpMethod.POST,
+                    request,
+                    String.class
+            );
+
+            log.debug("Successfully posted to Bitbucket API: {}", url);
+        } catch (Exception e) {
+            log.error("Error posting to Bitbucket API {}: {}", url, e.getMessage(), e);
+            throw new RuntimeException("Bitbucket API POST failed", e);
+        }
+    }
+
+    private List<FileData> parseFilesFromDiffstat(String response, String repoFullName, String username) {
+        List<FileData> files = new ArrayList<>();
+
+        try {
+            JsonNode root = objectMapper.readTree(response);
+            JsonNode values = root.path("values");
+
+            if (!values.isArray()) {
+                log.warn("No values array in diffstat response");
+                return files;
+            }
+
+            String accessToken = getFreshAccessToken(username);
+            HttpHeaders headers = createAuthHeaders(accessToken);
+            HttpEntity<Void> request = new HttpEntity<>(headers);
+
+            for (JsonNode value : values) {
+                JsonNode newFile = value.path("new");
+
+                if (newFile.isMissingNode() || newFile.isNull()) {
+                    continue;
+                }
+
+                String path = newFile.path("path").asText(null);
+
+                if (path == null || path.isBlank()) {
+                    continue;
+                }
+
+                JsonNode links = newFile.path("links");
+                String fileUrl = links.path("self").path("href").asText(null);
+
+                if (fileUrl == null || fileUrl.isBlank()) {
+                    log.warn("No self link for file: {}", path);
+                    continue;
+                }
+
+                try {
+                    ResponseEntity<String> contentResponse = restTemplate.exchange(
+                            URI.create(fileUrl),
+                            HttpMethod.GET,
+                            request,
+                            String.class
+                    );
+
+                    String content = contentResponse.getBody();
+                    if (content != null && !content.isBlank()) {
+                        files.add(new FileData(path, content));
+                        log.debug("Downloaded file: {}", path);
+                    }
+                } catch (Exception e) {
+                    log.warn("Could not download file {}: {}", path, e.getMessage());
+                }
+            }
+
+            log.info("Parsed {} files from diffstat for {}", files.size(), repoFullName);
+
+        } catch (Exception e) {
+            log.error("Error parsing diffstat response: {}", e.getMessage(), e);
+        }
+
+        return filterRelevantFiles(files);
+    }
+
 }

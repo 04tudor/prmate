@@ -1,7 +1,6 @@
-package com.review.reviewservice.service.review;
+package com.review.reviewservice.dto.bitbucket;
 
 
-import com.review.reviewservice.dto.InlineComment;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,6 +22,7 @@ public class ReviewResult {
     private BigDecimal cost;
     private Integer inputTokens;
     private Integer outputTokens;
+    private boolean success = true;
 
     {
         if (inlineComments == null) {
@@ -46,6 +46,7 @@ public class ReviewResult {
                 .cost(BigDecimal.valueOf(0.0))
                 .inputTokens(0)
                 .outputTokens(0)
+                .success(false)
                 .build();
     }
 

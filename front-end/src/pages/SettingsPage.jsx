@@ -3,22 +3,24 @@ import { useTheme } from '../contexts/ThemeContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { FaCaretDown, FaSun, FaMoon, FaCheckCircle, FaSearch } from 'react-icons/fa';
 import { Spinner } from 'react-bootstrap';
-import {getUserInfo, logoutUser} from '../api/user';
+import { getUserInfo, logoutUser } from '../api/user';
 
 import { getMyRepositories, getRepositoryByFullName, updateRepositoryConfig } from '../api/repository';
 import { RepositoryConfigDto, DEFAULT_REVIEW_ASPECTS } from '../dto/RepositoryConfigDto';
 import Switch from 'react-switch';
 import { SunMoon, LogOut } from "lucide-react";
-import {AI_MODELS} from "../constants/StringConstants";
+import { AI_MODELS } from "../constants/StringConstants";
 import {
     activateWebhookToken,
     deleteAllInactiveWebhookTokens,
-    disableWebhookToken, enableWebhookToken,
+    disableWebhookToken,
+    enableWebhookToken,
     getActiveWebhookToken
 } from "../api/webhook";
+import { getUserApiKeys, saveApiKey, deleteApiKey } from '../api/chat';
 
 export default function SettingsPage() {
-    const [user, setUser] = useState(null);
+    const [user, setUser] = useState(null); // Will be UserDto instance
     const [repositories, setRepositories] = useState([]);
     const [filteredRepositories, setFilteredRepositories] = useState([]);
     const [searchQuery, setSearchQuery] = useState('');
@@ -48,6 +50,9 @@ export default function SettingsPage() {
     const [selectedAiModel, setSelectedAiModel] = useState(null);
     const [reviewEnabled, setReviewEnabled] = useState(false);
 
+    const [apiKeys, setApiKeys] = useState([]);
+    const [apiKeysLoading, setApiKeysLoading] = useState(false);
+
     const dropdownRef = useRef(null);
     const { theme, setTheme } = useTheme();
     const navigate = useNavigate();
@@ -61,8 +66,9 @@ export default function SettingsPage() {
 
         async function load() {
             try {
-                const u = await getUserInfo();
-                setUser(u);
+                // getUserInfo now returns a UserDto instance
+                const userDto = await getUserInfo();
+                setUser(userDto);
 
                 const repos = await getMyRepositories();
                 setRepositories(repos);
@@ -78,10 +84,12 @@ export default function SettingsPage() {
                     setToken(webhookData.token || null);
                     setWebhookEnabled(!!webhookData.token);
                 } catch (err) {
-                    console.error("Eroare la obținerea webhook token:", err);
+                    console.error("Error loading webhook token:", err);
                     setWebhookEnabled(false);
                     setToken(null);
                 }
+
+                await loadApiKeys();
             } catch (e) {
                 setError(e.message || 'Error loading data.');
             } finally {
@@ -90,6 +98,18 @@ export default function SettingsPage() {
         }
         load();
     }, []);
+
+    const loadApiKeys = async () => {
+        try {
+            setApiKeysLoading(true);
+            const keys = await getUserApiKeys();
+            setApiKeys(keys);
+        } catch (err) {
+            console.error('Failed to load API keys:', err);
+        } finally {
+            setApiKeysLoading(false);
+        }
+    };
 
     useEffect(() => {
         if (searchQuery.trim() === '') {
@@ -142,7 +162,7 @@ export default function SettingsPage() {
         if (allReviewAspects.includes(aspectToAdd)) {
             setAspectWarningPopup({
                 visible: true,
-                message: 'Acest aspect există deja!'
+                message: 'This aspect already exists!'
             });
             setTimeout(() => setAspectWarningPopup({ visible: false, message: null }), 3000);
             return;
@@ -167,7 +187,7 @@ export default function SettingsPage() {
         if (updatedSelected.length === 0) {
             setAspectWarningPopup({
                 visible: true,
-                message: 'Trebuie să păstrezi cel puțin un aspect!'
+                message: 'You must keep at least one aspect!'
             });
             setTimeout(() => setAspectWarningPopup({ visible: false, message: null }), 3000);
             return;
@@ -374,6 +394,178 @@ export default function SettingsPage() {
         );
     }
 
+    const ApiKeyProvider = ({ provider }) => {
+        const existingKey = apiKeys.find(k => k.provider === provider.id);
+        const [isEditing, setIsEditing] = useState(false);
+        const [inputValue, setInputValue] = useState('');
+        const [saving, setSaving] = useState(false);
+
+        const maskApiKey = (key) => {
+            if (!key || key.length <= 4) return '••••••••';
+            return '••••••••' + key.slice(-4);
+        };
+
+        const handleSave = async () => {
+            if (!inputValue.trim()) {
+                setError('Please enter an API key');
+                setTimeout(() => setError(null), 3000);
+                return;
+            }
+
+            try {
+                setSaving(true);
+                await saveApiKey(provider.id, inputValue);
+                await loadApiKeys();
+                setIsEditing(false);
+                setInputValue('');
+                setSuccessMessage(`${provider.name} API key saved successfully!`);
+                setTimeout(() => setSuccessMessage(null), 3000);
+            } catch (err) {
+                setError(`Failed to save ${provider.name} API key: ${err.message}`);
+                setTimeout(() => setError(null), 3000);
+            } finally {
+                setSaving(false);
+            }
+        };
+
+        const handleDelete = async () => {
+            if (!window.confirm(`Are you sure you want to delete your ${provider.name} API key?`)) {
+                return;
+            }
+
+            try {
+                setSaving(true);
+                await deleteApiKey(provider.id);
+                await loadApiKeys();
+                setSuccessMessage(`${provider.name} API key deleted successfully!`);
+                setTimeout(() => setSuccessMessage(null), 3000);
+            } catch (err) {
+                setError(`Failed to delete ${provider.name} API key: ${err.message}`);
+                setTimeout(() => setError(null), 3000);
+            } finally {
+                setSaving(false);
+            }
+        };
+
+        return (
+            <div className={`border border-${theme === 'light' ? 'gray-200' : 'gray-700'} rounded-lg p-4 ${theme === 'light' ? 'bg-white/50' : 'bg-gray-800/30'}`}>
+                <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-3">
+                        <h4 className="text-base font-semibold">{provider.name}</h4>
+                        {!isEditing && (
+                            <span className={`text-xs px-2 py-1 rounded-full font-medium ${
+                                existingKey
+                                    ? theme === 'light' ? 'bg-green-100 text-green-700' : 'bg-green-900/30 text-green-400'
+                                    : theme === 'light' ? 'bg-red-100 text-red-700' : 'bg-red-900/30 text-red-400'
+                            }`}>
+                                {existingKey ? 'Configured' : 'No API key'}
+                            </span>
+                        )}
+                    </div>
+                </div>
+
+                {isEditing ? (
+                    <div className="space-y-3">
+                        <input
+                            type="password"
+                            value={inputValue}
+                            onChange={(e) => setInputValue(e.target.value)}
+                            placeholder={provider.placeholder}
+                            disabled={saving}
+                            className={`w-full px-3 py-2 rounded-lg border text-sm font-mono ${
+                                theme === 'light'
+                                    ? 'bg-white border-gray-300 text-black focus:border-blue-500'
+                                    : 'bg-gray-800 border-gray-600 text-white focus:border-purple-500'
+                            } focus:outline-none focus:ring-2 ${
+                                theme === 'light' ? 'focus:ring-blue-500/30' : 'focus:ring-purple-500/30'
+                            }`}
+                        />
+                        <p className={`text-xs ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
+                            {provider.helpText}
+                        </p>
+                        <div className="flex gap-2">
+                            <button
+                                onClick={handleSave}
+                                disabled={saving}
+                                className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                                    theme === 'light'
+                                        ? 'bg-green-600 hover:bg-green-700 text-white'
+                                        : 'bg-green-600 hover:bg-green-700 text-white'
+                                } disabled:opacity-50 disabled:cursor-not-allowed`}
+                            >
+                                {saving ? 'Saving...' : 'Save'}
+                            </button>
+                            <button
+                                onClick={() => {
+                                    setIsEditing(false);
+                                    setInputValue('');
+                                }}
+                                disabled={saving}
+                                className={`px-4 py-2 rounded-lg text-sm font-medium transition border ${
+                                    theme === 'light'
+                                        ? 'bg-gray-100 hover:bg-gray-200 border-gray-300 text-gray-700'
+                                        : 'bg-gray-700 hover:bg-gray-600 border-gray-600 text-gray-200'
+                                } disabled:opacity-50 disabled:cursor-not-allowed`}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                ) : (
+                    <div>
+                        {existingKey ? (
+                            <div className="space-y-3">
+                                <div className={`px-3 py-2 rounded-lg font-mono text-sm ${
+                                    theme === 'light' ? 'bg-gray-100' : 'bg-gray-900/50'
+                                }`}>
+                                    <code>{maskApiKey(existingKey.apiKey)}</code>
+                                </div>
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => {
+                                            setIsEditing(true);
+                                            setInputValue(existingKey.apiKey || '');
+                                        }}
+                                        disabled={saving}
+                                        className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                                            theme === 'light'
+                                                ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                                                : 'bg-purple-600 hover:bg-purple-700 text-white'
+                                        } disabled:opacity-50 disabled:cursor-not-allowed`}
+                                    >
+                                        Update
+                                    </button>
+                                    <button
+                                        onClick={handleDelete}
+                                        disabled={saving}
+                                        className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                                            theme === 'light'
+                                                ? 'bg-red-500 hover:bg-red-600 text-white'
+                                                : 'bg-red-600 hover:bg-red-700 text-white'
+                                        } disabled:opacity-50 disabled:cursor-not-allowed`}
+                                    >
+                                        {saving ? 'Deleting...' : 'Delete'}
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <button
+                                onClick={() => setIsEditing(true)}
+                                className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                                    theme === 'light'
+                                        ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                                        : 'bg-purple-600 hover:bg-purple-700 text-white'
+                                }`}
+                            >
+                                Add API Key
+                            </button>
+                        )}
+                    </div>
+                )}
+            </div>
+        );
+    };
+
     return (
         <div className={`relative min-h-screen ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito'] flex flex-col`}>
             {/* Background */}
@@ -420,7 +612,7 @@ export default function SettingsPage() {
                             <img src={user.avatar} alt="Avatar" className="w-10 h-10 rounded-full object-cover" />
                         ) : (
                             <div className={`w-10 h-10 ${theme === 'light' ? 'bg-blue-600' : 'bg-purple-600'} text-white rounded-full flex items-center justify-center text-lg font-bold`}>
-                                {user?.name?.[0] || '?'}
+                                {user?.getInitials() || '?'}
                             </div>
                         )}
                         <FaCaretDown className={theme === 'light' ? 'text-black' : 'text-white'} />
@@ -594,6 +786,27 @@ export default function SettingsPage() {
                         {!webhookEnabled && (
                             <div className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
                                 Enable webhook for real-time Bitbucket notifications.
+                            </div>
+                        )}
+                    </div>
+
+                    {/* API Keys Configuration  */}
+                    <div className={`relative rounded-2xl border border-${theme === 'light' ? 'black/10' : 'white/10'} ${theme === 'light' ? 'bg-white/80' : 'bg-gradient-to-br from-purple-900/40 via-indigo-900/40 to-blue-900/40'} backdrop-blur-md shadow-xl p-6 mb-6`}>
+                        <h2 className="text-2xl font-bold mb-6">API Keys</h2>
+                        <p className={`text-sm mb-6 ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
+                            Configure your API keys to use different AI providers.
+                        </p>
+
+                        {apiKeysLoading ? (
+                            <div className="flex items-center justify-center py-8">
+                                <div className={`animate-spin rounded-full h-6 w-6 ${theme === 'light' ? 'border-t-2 border-b-2 border-blue-600' : 'border-t-2 border-b-2 border-purple-600'}`}></div>
+                                <span className="ml-2">Loading API keys...</span>
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                <ApiKeyProvider provider={{ id: 'CHATGPT', name: 'OpenAI', placeholder: 'sk-...', helpText: 'Get your API key from platform.openai.com' }} />
+                                <ApiKeyProvider provider={{ id: 'ANTHROPIC', name: 'Anthropic', placeholder: 'sk-ant-...', helpText: 'Get your API key from platform.claude.com' }} />
+                                <ApiKeyProvider provider={{ id: 'GEMINI', name: 'Google Gemini', placeholder: 'AIza...', helpText: 'Get your API key from aistudio.google.com' }} />
                             </div>
                         )}
                     </div>
@@ -802,38 +1015,38 @@ export default function SettingsPage() {
 
             {/* Global Styles */}
             <style jsx global>{`
-        @keyframes gradient-x {
-          0%, 100% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-        }
-        .animate-gradient-x {
-          background-size: 200% 200%;
-          animation: gradient-x 15s ease infinite;
-        }
+                @keyframes gradient-x {
+                    0%, 100% { background-position: 0% 50%; }
+                    50% { background-position: 100% 50%; }
+                }
+                .animate-gradient-x {
+                    background-size: 200% 200%;
+                    animation: gradient-x 15s ease infinite;
+                }
 
-        @keyframes fade-in {
-          0% { opacity: 0; margin-top: -10px; }
-          100% { opacity: 1; margin-top: 0; }
-        }
-        .animate-fade-in {
-          animation: fade-in 0.3s ease-out;
-        }
+                @keyframes fade-in {
+                    0% { opacity: 0; margin-top: -10px; }
+                    100% { opacity: 1; margin-top: 0; }
+                }
+                .animate-fade-in {
+                    animation: fade-in 0.3s ease-out;
+                }
 
-        .max-h-96::-webkit-scrollbar {
-          width: 8px;
-        }
-        .max-h-96::-webkit-scrollbar-track {
-          background: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
-          border-radius: 4px;
-        }
-        .max-h-96::-webkit-scrollbar-thumb {
-          background: ${theme === 'light' ? '#d1d5db' : '#4b5563'};
-          border-radius: 4px;
-        }
-        .max-h-96::-webkit-scrollbar-thumb:hover {
-          background: ${theme === 'light' ? '#9ca3af' : '#6b7280'};
-        }
-      `}</style>
+                .max-h-96::-webkit-scrollbar {
+                    width: 8px;
+                }
+                .max-h-96::-webkit-scrollbar-track {
+                    background: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
+                    border-radius: 4px;
+                }
+                .max-h-96::-webkit-scrollbar-thumb {
+                    background: ${theme === 'light' ? '#d1d5db' : '#4b5563'};
+                    border-radius: 4px;
+                }
+                .max-h-96::-webkit-scrollbar-thumb:hover {
+                    background: ${theme === 'light' ? '#9ca3af' : '#6b7280'};
+                }
+            `}</style>
         </div>
     );
 }

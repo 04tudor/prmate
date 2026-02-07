@@ -2,12 +2,10 @@ package com.review.reviewservice.service;
 
 import com.review.reviewservice.constants.PriceConstants;
 import com.review.reviewservice.constants.PromptConstants;
-
-import com.review.reviewservice.dto.FileData;
-import com.review.reviewservice.dto.MessageDto;
-import com.review.reviewservice.service.review.AiClient;
-import com.review.reviewservice.service.review.ReviewResponseService;
-import com.review.reviewservice.service.review.ReviewResult;
+import com.review.reviewservice.dto.bitbucket.FileData;
+import com.review.reviewservice.dto.ai.MessageDto;
+import com.review.reviewservice.dto.bitbucket.ReviewResult;
+import com.review.reviewservice.model.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
@@ -26,8 +24,6 @@ public class CodeReviewService {
     private final AiClient aiClient;
     private final ReviewResponseService reviewResponseService;
     private final AiPromptService promptService;
-
-
     public String chat(String aiName, String model, List<MessageDto> history) {
         if (history == null || history.isEmpty()) {
             log.warn("No chat history provided");
@@ -41,18 +37,16 @@ public class CodeReviewService {
                 PromptConstants.DEFAULT_CHAT_PROMPT
         );
 
-        String systemPrompt = String.format(promptTemplate, aiName, username);
-
+        String systemPrompt = String.format(promptTemplate, username);
         try {
-            return aiClient.callChat(aiName, model, systemPrompt, history);
+            return aiClient.callChat(username,aiName, model, systemPrompt, history);
         } catch (Exception e) {
             log.error("Chat error with {}: {}", aiName, e.getMessage(), e);
             return "Error during " + aiName + " chat: " + e.getMessage();
         }
     }
 
-
-    public ReviewResult reviewFiles(List<FileData> files, String aiName, String model, List<String> aspects) {
+    public ReviewResult reviewFiles(String username, List<FileData> files, String aiName, String model, List<String> aspects, boolean includeInlineComments) {
         if (files == null || files.isEmpty()) {
             log.warn("No files provided for review");
             return ReviewResult.error("Error: No files provided for review");
@@ -62,16 +56,17 @@ public class CodeReviewService {
             log.warn("No aspects provided for review");
             return ReviewResult.error("Error: No aspects provided for review");
         }
-
         try {
-            String systemPrompt = buildReviewSystemPrompt(aspects);
+            String systemPrompt = buildReviewSystemPrompt(aspects, includeInlineComments);
 
             List<String> fileMessages = files.stream()
                     .filter(f -> f.getPath() != null && f.getContent() != null)
                     .map(f -> "File: " + f.getPath() + "\n```\n" + f.getContent() + "\n```")
                     .collect(Collectors.toList());
 
-            String rawResponse = aiClient.callReview(aiName, model, systemPrompt, fileMessages);
+            log.info("Starting code review for {} files with {} aspects", files.size(), aspects.size());
+
+            String rawResponse = aiClient.callReview(username,aiName, model, systemPrompt, fileMessages);
 
             int[] usage = reviewResponseService.extractUsage(rawResponse, aiName);
             int inputTokens = usage[0];
@@ -81,7 +76,12 @@ public class CodeReviewService {
                 inputTokens = estimateInputTokens(systemPrompt, files);
             }
 
-            BigDecimal cost = BigDecimal.valueOf(PriceConstants.calculateCost(aiName, model, inputTokens, outputTokens));
+            BigDecimal cost = BigDecimal.valueOf(
+                    PriceConstants.calculateCost(aiName, model, inputTokens, outputTokens)
+            );
+
+            log.info("Review completed: {} input tokens, {} output tokens, cost: ${}",
+                    inputTokens, outputTokens, cost);
 
             return reviewResponseService.process(rawResponse, aiName, cost, inputTokens, outputTokens, files);
 
@@ -91,7 +91,8 @@ public class CodeReviewService {
         }
     }
 
-    private String buildReviewSystemPrompt(List<String> aspects) {
+
+    private String buildReviewSystemPrompt(List<String> aspects, boolean includeInlineSection) {
         StringBuilder sb = new StringBuilder();
 
         String basePrompt = promptService.getPromptTemplate(
@@ -124,10 +125,12 @@ public class CodeReviewService {
         );
         sb.append(scoreSection).append("\n\n");
 
-        sb.append(promptService.getPromptTemplate(
-                "review_inline_comments_prompt",
-                PromptConstants.DEFAULT_INLINE_COMMENTS_PROMPT
-        ));
+        if (includeInlineSection) {
+            sb.append(promptService.getPromptTemplate(
+                    "review_inline_comments_prompt",
+                    PromptConstants.DEFAULT_INLINE_COMMENTS_PROMPT
+            ));
+        }
 
         return sb.toString();
     }
@@ -142,7 +145,7 @@ public class CodeReviewService {
             if (file.getContent() != null) {
                 totalChars += file.getContent().length();
             }
-            totalChars += 40; // simboluri  (File:, ```java\n, \n``` etc.)
+            totalChars += 40; // símbolos (File:, ```java\n, \n``` etc.)
         }
 
         return Math.max(1, totalChars / 4);

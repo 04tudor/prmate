@@ -12,10 +12,8 @@ public class AiProperties {
     private Provider chatgpt = new Provider();
     private Provider anthropic = new Provider();
     private Provider gemini = new Provider();
-
     @Data
     public static class Provider {
         private String apiUrl;
-        private String apiKey;
     }
 }

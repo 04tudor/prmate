@@ -2,18 +2,18 @@ package com.review.reviewservice.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.review.reviewservice.constants.StringConstants;
-import com.review.reviewservice.dto.BitbucketPushPayload;
-import com.review.reviewservice.dto.BitbucketPullRequestPayload;
-import com.review.reviewservice.dto.FileData;
-import com.review.reviewservice.dto.InlineComment;
-import com.review.reviewservice.dto.RepositoryDto;
+import com.review.reviewservice.dto.*;
+import com.review.reviewservice.dto.bitbucket.BitbucketPullRequestPayload;
+import com.review.reviewservice.dto.bitbucket.BitbucketPushPayload;
+import com.review.reviewservice.dto.bitbucket.FileData;
+import com.review.reviewservice.dto.bitbucket.InlineComment;
 import com.review.reviewservice.model.entity.AiModel;
 import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.entity.User;
 import com.review.reviewservice.model.entity.WebhookToken;
 import com.review.reviewservice.model.repository.WebhookTokenRepository;
 import com.review.reviewservice.service.*;
-import com.review.reviewservice.service.review.ReviewResult;
+import com.review.reviewservice.dto.bitbucket.ReviewResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -111,6 +112,7 @@ public class WebhookController {
                     : StringConstants.DEFAULT_ASPECTS;
 
             CompletableFuture.runAsync(() -> {
+
                 try {
                     processPushReview(
                             payload,
@@ -192,7 +194,7 @@ public class WebhookController {
                 }
             });
 
-            return ResponseEntity.ok("Webhook accepted – processing async");
+            return ResponseEntity.ok("Pull request event accepted – processing async");
 
         } catch (Exception e) {
             log.error("Failed to parse PR event: {}", e.getMessage(), e);
@@ -233,8 +235,35 @@ public class WebhookController {
                 "aiModel", aiType + " / " + modelName
         ));
 
-       ReviewResult reviewResult =
-                codeReviewService.reviewFiles(files, aiType, modelName, effectiveAspects);
+        ReviewResult reviewResult =
+                codeReviewService.reviewFiles(configUsername,files, aiType, modelName, effectiveAspects,false);
+
+        RepositoryEntity repoEntity = repositoryService.getRepositoryEntityByFullName(repoFullName, configUsername);
+
+        if (!reviewResult.isSuccess()) {
+            log.error("Review failed for commit {} in {}: {}",
+                    commitHash.substring(0, 7), repoFullName, reviewResult.getGeneralFeedback());
+
+            sendWsUpdate(configUsername, Map.of(
+                    StringConstants.STAGE_KEY, "Review failed",
+                    "error", reviewResult.getGeneralFeedback()
+            ));
+
+            feedbackService.saveWithStatus(
+                    null,
+                    repoEntity,
+                    reviewResult.getGeneralFeedback(),
+                    modelName,
+                    authorUuid,
+                    authorDisplayName,
+                    configUsername,
+                    0,
+                    commitHash,
+                    reviewResult.getCost(),
+                    FeedbackStatus.FAILED
+            );
+            return;
+        }
 
         String generalFeedback = reviewResult.getGeneralFeedback();
         if (generalFeedback == null || generalFeedback.trim().isEmpty()) {
@@ -271,9 +300,8 @@ public class WebhookController {
 
         sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Saving feedback"));
 
-        RepositoryEntity repoEntity = repositoryService.getRepositoryEntityByFullName(repoFullName, configUsername);
 
-        feedbackService.save(
+        feedbackService.saveWithStatus(
                 null,
                 repoEntity,
                 generalFeedback,
@@ -283,9 +311,9 @@ public class WebhookController {
                 configUsername,
                 rate,
                 commitHash,
-                reviewResult.getCost()
+                reviewResult.getCost(),
+                FeedbackStatus.COMPLETED
         );
-
         sendWsUpdate(configUsername, Map.of(
                 StringConstants.STAGE_KEY, "Done",
                 "status", "Done",
@@ -307,78 +335,140 @@ public class WebhookController {
             String modelName,
             List<String> effectiveAspects) {
 
-        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Processing PR #" + pr.getId()));
+        Long prId = pr.getId();
 
-        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Fetching modified files"));
-        List<FileData> files = bitbucketService.getModifiedFiles(payload, configUsername);
-
-        sendWsUpdate(configUsername, Map.of(
-                StringConstants.STAGE_KEY, "AI analyzing code",
-                "aspectsCount", effectiveAspects.size(),
-                "aiModel", aiType + " / " + modelName
-        ));
-
-        ReviewResult reviewResult =
-                codeReviewService.reviewFiles(files, aiType, modelName, effectiveAspects);
-
-        String generalFeedback = reviewResult.getGeneralFeedback();
-        if (generalFeedback == null || generalFeedback.trim().isEmpty()) {
-            log.warn("No meaningful feedback generated for PR #{} in {}", pr.getId(), repoFullName);
-            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "No feedback generated"));
+        if (feedbackService.existsCompletedFeedback(prId, repoFullName, configUsername)) {
+            log.info("Completed feedback already exists for PR #{} in {}, skipping", prId, repoFullName);
+            sendWsUpdate(configUsername, Map.of(
+                    StringConstants.STAGE_KEY, "Skipped - feedback already exists",
+                    "prId", prId
+            ));
             return;
         }
 
-        Long prId = pr.getId();
-        int rate = extractRate(generalFeedback);
+        feedbackService.deleteFailedFeedback(prId, repoFullName, configUsername);
 
-        LocalDateTime now = LocalDateTime.now();
-        String formattedTime = now.format(StringConstants.TIME_FMT);
+        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Processing PR #" + prId));
 
-        String header = String.format("""
+        RepositoryEntity repoEntity = repositoryService.getRepositoryEntityByFullName(repoFullName, configUsername);
+
+        try {
+            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Fetching modified files"));
+            List<FileData> files = bitbucketService.getModifiedFiles(payload, configUsername);
+
+            sendWsUpdate(configUsername, Map.of(
+                    StringConstants.STAGE_KEY, "AI analyzing code",
+                    "aspectsCount", effectiveAspects.size(),
+                    "aiModel", aiType + " / " + modelName
+            ));
+
+            ReviewResult reviewResult =
+                    codeReviewService.reviewFiles(configUsername ,files, aiType, modelName, effectiveAspects,true);
+
+            String generalFeedback = reviewResult.getGeneralFeedback();
+            if (!reviewResult.isSuccess()) {
+                String errorMessage = "Error: " + (reviewResult.getGeneralFeedback() != null
+                        ? reviewResult.getGeneralFeedback()
+                        : "Unknown error occurred");
+
+                log.error("Review failed for PR #{} in {}: {}",
+                        pr.getId(), repoFullName, errorMessage);
+
+                sendWsUpdate(configUsername, Map.of(
+                        StringConstants.STAGE_KEY, "Review failed",
+                        "error", errorMessage
+                ));
+
+                feedbackService.saveWithStatus(
+                        prId,
+                        repoEntity,
+                        errorMessage,
+                        modelName,
+                        authorUuid,
+                        authorDisplayName,
+                        configUsername,
+                        0,
+                        null,
+                        BigDecimal.valueOf(0.0),
+                        FeedbackStatus.FAILED
+                );
+                return;
+            }
+
+            int rate = extractRate(generalFeedback);
+            LocalDateTime now = LocalDateTime.now();
+            String formattedTime = now.format(StringConstants.TIME_FMT);
+
+            String header = String.format("""
                 **Automated AI Code Review**  
                 For: **@%s**  
                 Generated At: %s  
                 Model: %s (%s)                  
                 ---
                 """,
-                authorDisplayName,
-                formattedTime,
-                aiType.toUpperCase(),
-                modelName);
+                    authorDisplayName,
+                    formattedTime,
+                    aiType.toUpperCase(),
+                    modelName);
 
-        String fullComment = header + generalFeedback;
+            String fullComment = header + generalFeedback;
 
-        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting general comment"));
-        bitbucketService.postCommentToPullRequest(payload, fullComment, configUsername);
+            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting general comment"));
+            bitbucketService.postCommentToPullRequest(payload, fullComment, configUsername);
 
-        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
-        for (InlineComment inline : reviewResult.getInlineComments()) {
-            bitbucketService.postInlineCommentToPullRequest(payload, inline, configUsername);
+            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
+            for (InlineComment inline : reviewResult.getInlineComments()) {
+                bitbucketService.postInlineCommentToPullRequest(payload, inline, configUsername);
+            }
+
+            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Saving feedback"));
+
+            feedbackService.saveWithStatus(
+                    prId,
+                    repoEntity,
+                    generalFeedback,
+                    modelName,
+                    authorUuid,
+                    authorDisplayName,
+                    configUsername,
+                    rate,
+                    null,
+                    reviewResult.getCost(),
+                    FeedbackStatus.COMPLETED
+            );
+
+            sendWsUpdate(configUsername, Map.of(
+                    StringConstants.STAGE_KEY, "Done",
+                    "status", "Done",
+                    "prId", prId,
+                    "repo", repoFullName
+            ));
+
+        } catch (Exception e) {
+            log.error("Failed to process PR #{}: {}", prId, e.getMessage(), e);
+
+            feedbackService.saveWithStatus(
+                    prId,
+                    repoEntity,
+                    "Error: " + e.getMessage(),
+                    modelName,
+                    authorUuid,
+                    authorDisplayName,
+                    configUsername,
+                    0,
+                    null,
+                    BigDecimal.valueOf(0.0),
+                    FeedbackStatus.FAILED
+            );
+
+            sendWsUpdate(configUsername, Map.of(
+                    StringConstants.STAGE_KEY, "Error",
+                    "error", e.getMessage(),
+                    "canRetry", true
+            ));
+
+            throw e;
         }
-
-        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Saving feedback "));
-
-        RepositoryEntity repoEntity = repositoryService.getRepositoryEntityByFullName(repoFullName, configUsername);
-
-        feedbackService.save(
-                prId,
-                repoEntity,
-                generalFeedback,
-                modelName,
-                authorUuid,
-                authorDisplayName,
-                configUsername,
-                rate,
-                null,
-                reviewResult.getCost()
-        );
-
-        sendWsUpdate(configUsername, Map.of(
-                StringConstants.STAGE_KEY, "Done",
-                "status", "Done",
-                "prId", prId,
-                "repo", repoFullName
-        ));
     }
 
     private void sendWsUpdate(String username, Map<String, Object> payload) {

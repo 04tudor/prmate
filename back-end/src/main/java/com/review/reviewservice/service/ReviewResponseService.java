@@ -1,10 +1,11 @@
-package com.review.reviewservice.service.review;
+package com.review.reviewservice.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.review.reviewservice.constants.StringConstants;
-import com.review.reviewservice.dto.FileData;
-import com.review.reviewservice.dto.InlineComment;
+import com.review.reviewservice.dto.bitbucket.FileData;
+import com.review.reviewservice.dto.bitbucket.InlineComment;
+import com.review.reviewservice.dto.bitbucket.ReviewResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -30,7 +31,7 @@ public class ReviewResponseService {
         result.setOutputTokens(outputTokens);
 
         String content = extractContent(rawResponse, aiName);
-        if (content.isBlank()) {
+        if (content == null || content.isBlank()) {
             result.setGeneralFeedback("AI returned empty content");
             return result;
         }
@@ -39,7 +40,6 @@ public class ReviewResponseService {
         List<InlineComment> validated = validateInlineComments(parsed, files);
 
         String feedbackWithoutJson = removeJsonBlock(content);
-
         String finalFeedback = appendCostBlock(feedbackWithoutJson, inputTokens + outputTokens, cost);
 
         result.setGeneralFeedback(finalFeedback.isBlank() ? "No feedback extracted" : finalFeedback.trim());
@@ -72,7 +72,7 @@ public class ReviewResponseService {
                 };
             }
         } catch (Exception e) {
-            log.warn("Cannot extract usage for {}: {}", aiName, e.getMessage());
+            log.error("Cannot extract usage for {}: {}", aiName, e.getMessage());
             return new int[]{0, estimateOutputTokens(extractContent(rawResponse, aiName))};
         }
     }
@@ -89,7 +89,7 @@ public class ReviewResponseService {
             }
             return root.path("choices").path(0).path("message").path("content").asText("");
         } catch (Exception e) {
-            log.warn("Failed to extract content for {}: {}", aiName, e.getMessage());
+            log.error("Failed to extract content for {}: {}", aiName, e.getMessage());
             return "";
         }
     }
@@ -97,17 +97,23 @@ public class ReviewResponseService {
     private List<InlineComment> parseInlineComments(String content) {
         List<InlineComment> comments = new ArrayList<>();
 
-        Pattern pattern = Pattern.compile("```json\\s*([\\s\\S]*?)\\s*```", Pattern.DOTALL);
-        Matcher matcher = pattern.matcher(content);
-
-        String jsonStr;
-        if (matcher.find()) {
-            jsonStr = matcher.group(1).trim();
-        } else {
-            jsonStr = content.trim();
+        if (content == null || content.isBlank()) {
+            return comments;
         }
 
-        if (jsonStr.isEmpty()) return comments;
+        Pattern fencedPattern = Pattern.compile("```json\\s*([\\s\\S]*?)\\s*```", Pattern.DOTALL);
+        Matcher fencedMatcher = fencedPattern.matcher(content);
+
+        String jsonStr = null;
+        if (fencedMatcher.find()) {
+            jsonStr = fencedMatcher.group(1).trim();
+        } else {
+            jsonStr = extractRawJson(content);
+        }
+
+        if (jsonStr == null || jsonStr.isEmpty()) {
+            return comments;
+        }
 
         try {
             JsonNode node = objectMapper.readTree(jsonStr);
@@ -115,15 +121,18 @@ public class ReviewResponseService {
 
             if (array == null) {
                 if (node.isObject()) {
-                    // single object fallback (rare)
                     array = objectMapper.createArrayNode().add(node);
                 } else {
+                    log.error("JSON is neither array nor object. Type: {}", node.getNodeType());
                     return comments;
                 }
             }
 
             for (JsonNode item : array) {
-                if (!item.isObject()) continue;
+                if (!item.isObject()) {
+                    continue;
+                }
+
                 String path = item.path("path").asText(null);
                 int line = item.path("lineNumber").asInt(-1);
                 String comment = item.path("comment").asText(null);
@@ -132,32 +141,61 @@ public class ReviewResponseService {
                     comments.add(new InlineComment(path.trim(), line, comment.trim()));
                 }
             }
+
         } catch (Exception e) {
-            log.warn("JSON parsing failed for inline comments", e);
+            log.error("JSON parsing FAILED: {}", e.getMessage());
+            if (e.getCause() != null) {
+                log.error("Caused by: {}", e.getCause().getMessage());
+            }
         }
 
         return comments;
     }
 
+    private String extractRawJson(String content) {
+        Pattern arrayPattern = Pattern.compile("(\\[\\s*\\{[\\s\\S]*?\\}\\s*\\])", Pattern.DOTALL);
+        Matcher arrayMatcher = arrayPattern.matcher(content);
+
+        if (arrayMatcher.find()) {
+            return arrayMatcher.group(1).trim();
+        }
+
+        Pattern objectPattern = Pattern.compile("(\\{[\\s\\S]*?\\})", Pattern.DOTALL);
+        Matcher objectMatcher = objectPattern.matcher(content);
+
+        if (objectMatcher.find()) {
+            String candidate = objectMatcher.group(1).trim();
+            if (candidate.contains("\"path\"") && candidate.contains("lineNumber")) {
+                return candidate;
+            }
+        }
+
+        return "";
+    }
 
     private String removeJsonBlock(String content) {
-        Pattern pattern = Pattern.compile("```json\\s*[\\s\\S]*?\\s*```", Pattern.DOTALL);
-        Matcher matcher = pattern.matcher(content);
+        if (content == null || content.isEmpty()) {
+            return "";
+        }
 
-        String result = matcher.replaceAll("").trim();
+        Pattern pattern = Pattern.compile("```json\\s*[\\s\\S]*?\\s*```", Pattern.DOTALL);
+        String result = pattern.matcher(content).replaceAll("").trim();
 
         result = result.replaceAll("(?i)inline\\s+comments?\\s*:?\\s*$", "").trim();
+        result = result.replaceAll("\\[\\s*\\{[\\s\\S]*?\\}\\s*\\]", "").trim();
 
         return result;
     }
 
     private List<InlineComment> validateInlineComments(List<InlineComment> comments, List<FileData> files) {
-        if (comments.isEmpty()) return List.of();
+        if (comments.isEmpty()) {
+            return List.of();
+        }
 
         Map<String, Integer> lineCounts = files.stream()
                 .filter(f -> f.getPath() != null && f.getContent() != null)
                 .collect(Collectors.toMap(
-                        f -> f.getPath().trim().replaceAll("^/+", ""),
+                        f -> normalizePath(f.getPath()),
                         f -> f.getContent().split("\n").length,
                         (a, b) -> a
                 ));
@@ -165,24 +203,33 @@ public class ReviewResponseService {
         List<InlineComment> valid = new ArrayList<>();
 
         for (InlineComment c : comments) {
-            String normPath = c.path().trim().replaceAll("^/+", "");
+            String normPath = normalizePath(c.path());
             Integer maxLine = lineCounts.get(normPath);
-            if (maxLine == null) {
-                log.warn("File not found for comment: {}", c.path());
+
+            if (maxLine == null || c.lineNumber() < 1 || c.lineNumber() > maxLine) {
                 continue;
             }
-            if (c.lineNumber() < 1 || c.lineNumber() > maxLine) {
-                log.warn("Invalid line {} for file {} (max {})", c.lineNumber(), c.path(), maxLine);
-                continue;
-            }
+
             valid.add(c);
         }
 
-        log.info("Validated {}/{} inline comments", valid.size(), comments.size());
         return valid;
     }
 
+    private String normalizePath(String path) {
+        if (path == null) {
+            return "";
+        }
+        return path.trim()
+                .replaceAll("^/+", "")
+                .replaceAll("\\\\", "/");
+    }
+
     private String appendCostBlock(String feedback, int totalTokens, BigDecimal cost) {
+        if (feedback == null) {
+            feedback = "";
+        }
+
         String costBlock = "\n\n### Estimated Cost\nTokens: %d , Total: $%.3f USD"
                 .formatted(totalTokens, cost);
 
@@ -193,7 +240,9 @@ public class ReviewResponseService {
     }
 
     private int estimateOutputTokens(String content) {
+        if (content == null) {
+            return 1;
+        }
         return Math.max(1, content.length() / 4);
     }
-
 }

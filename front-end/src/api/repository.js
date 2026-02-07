@@ -1,4 +1,4 @@
-import {handleResponse} from "../hooks/handleResponse";
+import {handleResponse} from "./handleResponse";
 
 
 export async function getMyRepositories() {
