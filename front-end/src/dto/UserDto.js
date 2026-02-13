@@ -1,4 +1,3 @@
-
 export class UserDto {
     constructor(data = {}) {
         this.id = data.id || null;
@@ -52,6 +51,11 @@ export class UserDto {
 
     isAdmin() {
         return this.hasRole('ADMIN') || this.hasRole('ROLE_ADMIN');
+    }
+
+
+    isSuperAdmin() {
+        return this.hasRole('ROLE_SUPER_ADMIN') || this.hasRole('SUPER_ADMIN');
     }
 
 

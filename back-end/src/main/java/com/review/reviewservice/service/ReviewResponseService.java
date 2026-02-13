@@ -77,6 +77,14 @@ public class ReviewResponseService {
         }
     }
 
+    /**
+     * Extracts content from AI response for project audit.
+     * This is a public version of extractContent for use by ProjectAnalysisService.
+     */
+    public String extractContentForAudit(String response, String aiName) {
+        return extractContent(response, aiName);
+    }
+
     private String extractContent(String response, String aiName) {
         try {
             JsonNode root = objectMapper.readTree(response);

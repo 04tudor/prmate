@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
+import Footer from "../components/Footer";
 
 export default function LoginPage() {
   const { theme } = useTheme();
@@ -21,7 +22,7 @@ export default function LoginPage() {
 
     // Prioritate 3: default
     if (!redirectPath || redirectPath === '/login') {
-      redirectPath = '/user';
+      redirectPath = '/dashboard';
     }
 
     const oauthUrl = `${process.env.REACT_APP_BACKEND_URL}/oauth2/authorization/bitbucket-login?redirect=${encodeURIComponent(redirectPath)}`;
@@ -30,8 +31,8 @@ export default function LoginPage() {
   };
 
   return (
-      <div className={`relative min-h-screen ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito']`}>
-        {/* Animated Background (only for dark theme) */}
+      <div className={`relative min-h-screen ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito'] flex flex-col`}>
+        {/* Animated Background */}
         {theme === 'dark' && (
             <div className="absolute inset-0 z-0 opacity-30">
               <div className="absolute inset-0 bg-gradient-to-br from-purple-900 via-indigo-900 to-blue-900 animate-gradient-x"></div>
@@ -40,18 +41,18 @@ export default function LoginPage() {
         )}
 
         {/* Navbar */}
-        <nav className={`relative z-50 px-4 sm:px-8 py-4 sm:py-6 flex justify-between items-center`}>
+        <nav className={`relative z-50 px-4 sm:px-6 py-4 flex justify-between items-center backdrop-blur-lg border-b ${theme === 'light' ? 'bg-white/90 border-gray-200' : 'bg-black/90 border-gray-800'}`}>
           <Link
               to="/"
-              className={`text-2xl sm:text-3xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'} tracking-wider hover:scale-105 transition-transform`}
+              className={`text-xl sm:text-2xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'} tracking-wider hover:scale-105 transition no-underline`}
           >
             Code Review Hub
           </Link>
         </nav>
 
         {/* Main Login Section */}
-        <main className="relative z-40 flex flex-col items-center justify-center min-h-screen px-4 sm:px-8 -mt-20">
-          <div className={`bg-${theme === 'light' ? 'white/80' : 'black/80'} backdrop-blur-lg border border-${theme === 'light' ? 'black/10' : 'white/10'} rounded-3xl p-8 sm:p-12 shadow-2xl w-full max-w-lg`}>
+        <main className="relative z-40 flex-grow flex flex-col items-center justify-center px-4 sm:px-6 py-12">
+          <div className={`${theme === 'light' ? 'bg-white/80' : 'bg-black/80'} backdrop-blur-lg border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-3xl p-8 sm:p-12 shadow-2xl w-full max-w-lg`}>
             <h1 className={`text-center text-4xl sm:text-5xl font-bold mb-8 text-transparent bg-clip-text bg-gradient-to-r ${theme === 'light' ? 'from-blue-500 to-blue-700' : 'from-purple-400 to-blue-500'}`}>
               Welcome Back
             </h1>
@@ -77,29 +78,23 @@ export default function LoginPage() {
         </main>
 
         {/* Footer */}
-        <footer className={`relative z-40 ${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border-t border-${theme === 'light' ? 'black/10' : 'white/10'} py-10`}>
-          <div className="container mx-auto px-4 sm:px-8 text-center">
-            <p className={`text-sm ${theme === 'light' ? 'text-black/60' : 'text-white/60'}`}>
-              © {new Date().getFullYear()} Code Review Hub. All rights reserved.
-            </p>
-          </div>
-        </footer>
+        <Footer theme={theme} />
 
-      {/* Animations */}
-      <style jsx global>{`
-        @keyframes gradient-x {
-          0%, 100% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-        }
-        .animate-gradient-x {
-          background-size: 200% 200%;
-          animation: gradient-x 15s ease infinite;
-        }
+        {/* Animations */}
+        <style jsx global>{`
+          @keyframes gradient-x {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+          }
+          .animate-gradient-x {
+            background-size: 200% 200%;
+            animation: gradient-x 15s ease infinite;
+          }
 
-        a {
-          text-decoration: none;
-        }
-      `}</style>
-    </div>
+          a {
+            text-decoration: none;
+          }
+        `}</style>
+      </div>
   );
 }

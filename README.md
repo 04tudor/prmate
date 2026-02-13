@@ -120,11 +120,11 @@ FRONT-END
 │   │   └── ThemeContext.jsx
 │   ├── pages
 │   │   ├── AdminPage.jsx
-│   │   ├── CreatePrPage.jsx
+│   │   ├── InstructionsPage.jsx
 │   │   ├── HomePage.jsx
 │   │   ├── LoginPage.jsx
 │   │   ├── SignUpPage.jsx
-│   │   └── UserPage.jsx
+│   │   └── DashboardPage.jsx
 │   ├── routes
 │   │   └── AppRoutes.jsx
 │   ├── App.css

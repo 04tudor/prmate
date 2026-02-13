@@ -1,8 +1,9 @@
 import { handleResponse } from './handleResponse';
+const BASE_URL = process.env.REACT_APP_BACKEND_URL;
 
 export async function enableWebhookToken() {
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/user/webhook-token`,
+        `${BASE_URL}/user/webhook-token`,
         {
             method: 'POST',
             credentials: 'include',
@@ -16,7 +17,7 @@ export async function enableWebhookToken() {
 
 export async function disableWebhookToken() {
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/user/webhook-token`,
+        `${BASE_URL}/user/webhook-token`,
         {
             method: 'DELETE',
             credentials: 'include',
@@ -29,7 +30,7 @@ export async function disableWebhookToken() {
 }
 export async function getActiveWebhookToken() {
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/user/webhook-token`,
+        `${BASE_URL}/user/webhook-token`,
         {
             credentials: 'include'
         }
@@ -38,7 +39,7 @@ export async function getActiveWebhookToken() {
 }
 
 export function getWebhookUrl(token) {
-    return `${process.env.REACT_APP_BACKEND_URL}/webhook/bitbucket/${token}`;
+    return `${BASE_URL}/webhook/bitbucket/${token}`;
 }
 
 export function isValidWebhookToken(token) {
@@ -49,7 +50,7 @@ export function isValidWebhookToken(token) {
 export async function activateWebhookToken(token) {
     const params = new URLSearchParams({ token });
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/user/webhook-token/activate?${params}`,
+        `${BASE_URL}/user/webhook-token/activate?${params}`,
         {
             method: 'POST',
             credentials: 'include',
@@ -61,7 +62,7 @@ export async function activateWebhookToken(token) {
 }
 export async function deleteAllInactiveWebhookTokens() {
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/user/webhook-token/inactive`,
+        `${BASE_URL}/user/webhook-token/inactive`,
         {
             method: 'DELETE',
             credentials: 'include',

@@ -1,7 +1,7 @@
-const API_URL = process.env.REACT_APP_BACKEND_URL;
+const BASE_URL = process.env.REACT_APP_BACKEND_URL;
 
 export async function getAllPrompts() {
-    const res = await fetch(`${API_URL}/admin/prompts`, {
+    const res = await fetch(`${BASE_URL}/admin/prompts`, {
         method: 'GET',
         credentials: 'include',
         headers: {
@@ -16,7 +16,7 @@ export async function getAllPrompts() {
 }
 
 export async function getPromptsByKey(promptKey) {
-    const res = await fetch(`${API_URL}/admin/prompts/by-key/${promptKey}`, {
+    const res = await fetch(`${BASE_URL}/admin/prompts/by-key/${promptKey}`, {
         method: 'GET',
         credentials: 'include',
         headers: {
@@ -31,7 +31,7 @@ export async function getPromptsByKey(promptKey) {
 }
 
 export async function getPromptById(id) {
-    const res = await fetch(`${API_URL}/admin/prompts/${id}`, {
+    const res = await fetch(`${BASE_URL}/admin/prompts/${id}`, {
         method: 'GET',
         credentials: 'include',
         headers: {
@@ -46,7 +46,7 @@ export async function getPromptById(id) {
 }
 
 export async function createPrompt(data) {
-    const res = await fetch(`${API_URL}/admin/prompts`, {
+    const res = await fetch(`${BASE_URL}/admin/prompts`, {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -62,7 +62,7 @@ export async function createPrompt(data) {
 }
 
 export async function updatePrompt(id, data) {
-    const res = await fetch(`${API_URL}/admin/prompts/${id}`, {
+    const res = await fetch(`${BASE_URL}/admin/prompts/${id}`, {
         method: 'PUT',
         credentials: 'include',
         headers: {
@@ -78,7 +78,7 @@ export async function updatePrompt(id, data) {
 }
 
 export async function activatePrompt(id) {
-    const res = await fetch(`${API_URL}/admin/prompts/${id}/activate`, {
+    const res = await fetch(`${BASE_URL}/admin/prompts/${id}/activate`, {
         method: 'PATCH',
         credentials: 'include',
         headers: {
@@ -93,7 +93,7 @@ export async function activatePrompt(id) {
 }
 
 export async function deletePrompt(id) {
-    const res = await fetch(`${API_URL}/admin/prompts/${id}`, {
+    const res = await fetch(`${BASE_URL}/admin/prompts/${id}`, {
         method: 'DELETE',
         credentials: 'include',
         headers: {

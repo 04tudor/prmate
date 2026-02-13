@@ -557,4 +557,355 @@ public class BitbucketService {
         return filterRelevantFiles(files);
     }
 
+    public List<FileData> getAllRepositoryFiles(String repoFullName, String branch, String username) {
+        List<FileData> allFiles = new ArrayList<>();
+
+        try {
+            String accessToken = getFreshAccessToken(username);
+            HttpHeaders headers = createAuthHeaders(accessToken);
+            HttpEntity<Void> request = new HttpEntity<>(headers);
+
+            String targetRef = branch;
+            if (targetRef == null || targetRef.isBlank()) {
+                targetRef = getDefaultBranch(repoFullName, username);
+            }
+
+            fetchDirectoryContents(repoFullName, targetRef, "", allFiles, request, username);
+
+            log.info("Fetched {} total files from repository {}", allFiles.size(), repoFullName);
+
+        } catch (Exception e) {
+            log.error("Error fetching repository files for {}: {}", repoFullName, e.getMessage(), e);
+            throw new RuntimeException("Failed to fetch repository files", e);
+        }
+
+        return filterRelevantFiles(allFiles).stream()
+                .limit(ReviewConstants.MAX_FILES_FOR_PROJECT_ANALYSIS)
+                .collect(Collectors.toList());
+    }
+
+
+    private String getDefaultBranch(String repoFullName, String username) {
+        try {
+            String url = String.format("%s/repositories/%s", properties.getApiUrl(), repoFullName);
+            String response = callBitbucketApi(url, username);
+            JsonNode root = objectMapper.readTree(response);
+            JsonNode mainBranch = root.path("mainbranch").path("name");
+
+            if (!mainBranch.isMissingNode()) {
+                return mainBranch.asText();
+            }
+
+            return "main";
+        } catch (Exception e) {
+            log.warn("Could not determine default branch for {}, using 'main': {}", repoFullName, e.getMessage());
+            return "main";
+        }
+    }
+
+
+    public List<String> getRepositoryBranches(String repoFullName, String username) {
+        List<String> branches = new ArrayList<>();
+
+        try {
+            String accessToken = getFreshAccessToken(username);
+            HttpHeaders headers = createAuthHeaders(accessToken);
+            HttpEntity<Void> request = new HttpEntity<>(headers);
+
+            String url = String.format("%s/repositories/%s/refs/branches?pagelen=100",
+                    properties.getApiUrl(), repoFullName);
+
+            log.info("Fetching branches from repository {}", repoFullName);
+
+            while (url != null) {
+                ResponseEntity<String> response = restTemplate.exchange(
+                        URI.create(url), HttpMethod.GET, request, String.class);
+
+                JsonNode root = objectMapper.readTree(response.getBody());
+                JsonNode values = root.path("values");
+
+                if (values.isArray()) {
+                    for (JsonNode branch : values) {
+                        String branchName = branch.path("name").asText();
+                        if (branchName != null && !branchName.isBlank()) {
+                            branches.add(branchName);
+                        }
+                    }
+                }
+
+                url = root.hasNonNull("next") ? root.path("next").asText(null) : null;
+            }
+
+            log.info("Fetched {} branches from repository {}", branches.size(), repoFullName);
+
+        } catch (Exception e) {
+            log.error("Error fetching branches for {}: {}", repoFullName, e.getMessage(), e);
+            throw new RuntimeException("Failed to fetch repository branches", e);
+        }
+
+        return branches;
+    }
+
+    private void fetchDirectoryContents(String repoFullName, String ref, String path,
+                                         List<FileData> allFiles, HttpEntity<Void> request, String username) {
+        try {
+            String url = String.format("%s/repositories/%s/src/%s/%s",
+                    properties.getApiUrl(), repoFullName, ref, path);
+
+            while (url != null) {
+                ResponseEntity<String> response = restTemplate.exchange(
+                        URI.create(url), HttpMethod.GET, request, String.class);
+
+                JsonNode root = objectMapper.readTree(response.getBody());
+                JsonNode values = root.path("values");
+
+                if (values.isArray()) {
+                    for (JsonNode item : values) {
+                        String itemPath = item.path("path").asText();
+                        String type = item.path("type").asText();
+
+                        if (ReviewConstants.IGNORED_PATHS.stream().anyMatch(itemPath::contains)) {
+                            continue;
+                        }
+
+                        if ("commit_directory".equals(type)) {
+                            fetchDirectoryContents(repoFullName, ref, itemPath, allFiles, request, username);
+                        } else if ("commit_file".equals(type)) {
+                            if (isRelevantFile(itemPath)) {
+                                try {
+                                    String fileContent = fetchFileContent(repoFullName, ref, itemPath, username);
+                                    if (fileContent != null && !fileContent.isBlank()
+                                            && fileContent.length() <= ReviewConstants.MAX_FILE_SIZE_BYTES) {
+                                        allFiles.add(new FileData(itemPath, fileContent));
+                                        log.debug("Added file: {}", itemPath);
+                                    }
+                                } catch (Exception e) {
+                                    log.warn("Could not fetch file {}: {}", itemPath, e.getMessage());
+                                }
+                            }
+                        }
+                    }
+                }
+
+                url = root.hasNonNull("next") ? root.path("next").asText(null) : null;
+            }
+        } catch (Exception e) {
+            log.warn("Error fetching directory {}: {}", path, e.getMessage());
+        }
+    }
+
+    private boolean isRelevantFile(String filePath) {
+        boolean hasRelevantExtension = ReviewConstants.RELEVANT_CODE_EXTENSIONS.stream()
+                .anyMatch(ext -> filePath.toLowerCase().endsWith(ext));
+
+        boolean isIgnoredFile = ReviewConstants.IGNORED_FILE_NAMES.stream()
+                .anyMatch(filePath::contains);
+
+        return hasRelevantExtension && !isIgnoredFile;
+    }
+
+    private String fetchFileContent(String repoFullName, String ref, String filePath, String username) {
+        String accessToken = getFreshAccessToken(username);
+        HttpHeaders headers = createAuthHeaders(accessToken);
+        HttpEntity<Void> request = new HttpEntity<>(headers);
+
+        String url = String.format("%s/repositories/%s/src/%s/%s",
+                properties.getApiUrl(), repoFullName, ref, filePath);
+
+        ResponseEntity<String> response = restTemplate.exchange(
+                URI.create(url), HttpMethod.GET, request, String.class);
+
+        return response.getBody();
+    }
+
+
+    public ProjectAuditData collectProjectAuditData(
+            String repoFullName, String branch, String username) {
+
+        String targetRef = (branch == null || branch.isBlank())
+                ? getDefaultBranch(repoFullName, username) : branch;
+
+        log.info("Collecting audit data for {} at ref {}", repoFullName, targetRef);
+
+        TreeCollector treeCollector = new TreeCollector();
+        collectTreeStructure(repoFullName, targetRef, "", treeCollector, username);
+
+        String pomXml = fetchFileContentSafe(repoFullName, targetRef, "pom.xml", username);
+        String packageJson = fetchFileContentSafe(repoFullName, targetRef, "package.json", username);
+        String buildGradle = fetchFileContentSafe(repoFullName, targetRef, "build.gradle", username);
+
+        if (pomXml == null) {
+            pomXml = fetchFileContentSafe(repoFullName, targetRef, "back-end/pom.xml", username);
+        }
+        if (packageJson == null) {
+            packageJson = fetchFileContentSafe(repoFullName, targetRef, "front-end/package.json", username);
+        }
+
+        List<ProjectAuditData.ConfigFile> configFiles =
+                collectConfigFiles(repoFullName, targetRef, treeCollector.getAllPaths(), username);
+
+        ProjectAuditData.ProjectMetrics metrics =
+                buildMetrics(treeCollector, pomXml, packageJson, buildGradle);
+
+        List<String> branches = new ArrayList<>();
+        try {
+            branches = getRepositoryBranches(repoFullName, username);
+        } catch (Exception e) {
+            log.warn("Could not fetch branches: {}", e.getMessage());
+        }
+
+        return ProjectAuditData.builder()
+                .repoFullName(repoFullName)
+                .defaultBranch(targetRef)
+                .branches(branches)
+                .projectTree(treeCollector.buildTreeString())
+                .pomXml(pomXml)
+                .packageJson(packageJson)
+                .buildGradle(buildGradle)
+                .configFiles(configFiles)
+                .metrics(metrics)
+                .build();
+    }
+
+    private String fetchFileContentSafe(String repoFullName, String ref, String path, String username) {
+        try {
+            return fetchFileContent(repoFullName, ref, path, username);
+        } catch (Exception e) {
+            log.debug("File not found: {}", path);
+            return null;
+        }
+    }
+
+    private void collectTreeStructure(String repoFullName, String ref, String path,
+                                       TreeCollector collector, String username) {
+        try {
+            String accessToken = getFreshAccessToken(username);
+            HttpHeaders headers = createAuthHeaders(accessToken);
+            HttpEntity<Void> request = new HttpEntity<>(headers);
+
+            String url = String.format("%s/repositories/%s/src/%s/%s",
+                    properties.getApiUrl(), repoFullName, ref, path);
+
+            while (url != null) {
+                ResponseEntity<String> response = restTemplate.exchange(
+                        URI.create(url), HttpMethod.GET, request, String.class);
+
+                JsonNode root = objectMapper.readTree(response.getBody());
+                JsonNode values = root.path("values");
+
+                if (values.isArray()) {
+                    for (JsonNode item : values) {
+                        String itemPath = item.path("path").asText();
+                        String type = item.path("type").asText();
+                        long size = item.path("size").asLong(0);
+
+                        // Skip ignored paths
+                        if (ReviewConstants.IGNORED_PATHS.stream().anyMatch(itemPath::contains)) {
+                            continue;
+                        }
+
+                        if ("commit_directory".equals(type)) {
+                            collector.addDirectory(itemPath);
+                            collectTreeStructure(repoFullName, ref, itemPath, collector, username);
+                        } else if ("commit_file".equals(type)) {
+                            collector.addFile(itemPath, size);
+                        }
+                    }
+                }
+
+                url = root.hasNonNull("next") ? root.path("next").asText(null) : null;
+            }
+        } catch (Exception e) {
+            log.warn("Error collecting tree for path {}: {}", path, e.getMessage());
+        }
+    }
+
+    private List<ProjectAuditData.ConfigFile> collectConfigFiles(
+            String repoFullName, String ref, List<String> allPaths, String username) {
+
+        List<ProjectAuditData.ConfigFile> configs = new ArrayList<>();
+
+        List<String> configPatterns = ReviewConstants.CONFIG_PATTERNS;
+
+        for (String path : allPaths) {
+            String fileName = path.contains("/") ? path.substring(path.lastIndexOf("/") + 1) : path;
+
+            boolean isConfig = configPatterns.stream()
+                    .anyMatch(pattern -> fileName.toLowerCase().contains(pattern.toLowerCase()));
+
+            boolean inConfigDir = path.contains("/resources/") || path.contains("/config/");
+            boolean isYamlOrProperties = fileName.endsWith(".yml") || fileName.endsWith(".yaml")
+                    || fileName.endsWith(".properties") || fileName.endsWith(".xml");
+
+            if (isConfig || (inConfigDir && isYamlOrProperties)) {
+                try {
+                    String content = fetchFileContent(repoFullName, ref, path, username);
+                    if (content != null && content.length() < 50000) {
+                        configs.add(com.review.reviewservice.dto.ProjectAuditData.ConfigFile.builder()
+                                .path(path)
+                                .content(content)
+                                .build());
+                    }
+                } catch (Exception e) {
+                    log.debug("Could not fetch config file {}: {}", path, e.getMessage());
+                }
+            }
+        }
+
+        return configs;
+    }
+
+    private ProjectAuditData.ProjectMetrics buildMetrics(
+            TreeCollector collector, String pomXml, String packageJson, String buildGradle) {
+
+        List<String> technologies = new ArrayList<>();
+        List<String> frameworks = new ArrayList<>();
+
+        if (pomXml != null) {
+            technologies.add("Java/Maven");
+            if (pomXml.contains("spring-boot")) frameworks.add("Spring Boot");
+            if (pomXml.contains("spring-security")) frameworks.add("Spring Security");
+            if (pomXml.contains("spring-data")) frameworks.add("Spring Data");
+            if (pomXml.contains("lombok")) frameworks.add("Lombok");
+            if (pomXml.contains("liquibase")) frameworks.add("Liquibase");
+            if (pomXml.contains("postgresql")) technologies.add("PostgreSQL");
+            if (pomXml.contains("mysql")) technologies.add("MySQL");
+            if (pomXml.contains("mongodb")) technologies.add("MongoDB");
+        }
+
+        if (buildGradle != null) {
+            technologies.add("Java/Gradle");
+            if (buildGradle.contains("spring")) frameworks.add("Spring");
+        }
+
+        if (packageJson != null) {
+            technologies.add("Node.js/NPM");
+            if (packageJson.contains("react")) frameworks.add("React");
+            if (packageJson.contains("vue")) frameworks.add("Vue.js");
+            if (packageJson.contains("angular")) frameworks.add("Angular");
+            if (packageJson.contains("next")) frameworks.add("Next.js");
+            if (packageJson.contains("express")) frameworks.add("Express.js");
+            if (packageJson.contains("tailwind")) frameworks.add("Tailwind CSS");
+            if (packageJson.contains("typescript")) technologies.add("TypeScript");
+        }
+
+        Map<String, Integer> extCounts = collector.getFilesByExtension();
+        if (extCounts.containsKey(".java")) technologies.add("Java");
+        if (extCounts.containsKey(".py")) technologies.add("Python");
+        if (extCounts.containsKey(".go")) technologies.add("Go");
+        if (extCounts.containsKey(".rs")) technologies.add("Rust");
+        if (extCounts.containsKey(".ts") || extCounts.containsKey(".tsx")) technologies.add("TypeScript");
+        if (extCounts.containsKey(".jsx") || extCounts.containsKey(".js")) technologies.add("JavaScript");
+
+        return ProjectAuditData.ProjectMetrics.builder()
+                .totalFiles(collector.getTotalFiles())
+                .totalDirectories(collector.getTotalDirectories())
+                .filesByExtension(extCounts)
+                .filesByDirectory(collector.getFilesByTopDirectory())
+                .estimatedLinesOfCode(collector.getEstimatedLoc())
+                .detectedTechnologies(technologies.stream().distinct().collect(Collectors.toList()))
+                .detectedFrameworks(frameworks.stream().distinct().collect(Collectors.toList()))
+                .build();
+    }
+
 }

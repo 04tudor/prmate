@@ -11,7 +11,8 @@ export function FeedbackCard({
                                  isCollapsed,
                                  onToggleCollapse,
                                  isRetrying,
-                                 onRetry
+                                 onRetry,
+                                 hideRetry = false
                              }) {
     const contentRef = useRef(null);
 
@@ -22,6 +23,8 @@ export function FeedbackCard({
                 : `${contentRef.current.scrollHeight}px`;
         }
     }, [isCollapsed, feedback]);
+
+    const isProjectType = feedback.isProjectAnalysis() || feedback.isProjectAudit();
 
     return (
         <div className={`${theme === 'light' ? 'bg-white/60' : 'bg-black/60'} border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-4`}>
@@ -41,11 +44,13 @@ export function FeedbackCard({
                     </div>
 
                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-2 ${
-                        feedback.isPush()
-                            ? theme === 'light' ? 'bg-orange-100 text-orange-700' : 'bg-orange-900/40 text-orange-300'
-                            : theme === 'light' ? 'bg-blue-100 text-blue-700' : 'bg-blue-900/40 text-blue-300'
+                        isProjectType
+                            ? theme === 'light' ? 'bg-green-100 text-green-700' : 'bg-green-900/40 text-green-300'
+                            : feedback.isPush()
+                                ? theme === 'light' ? 'bg-orange-100 text-orange-700' : 'bg-orange-900/40 text-orange-300'
+                                : theme === 'light' ? 'bg-blue-100 text-blue-700' : 'bg-blue-900/40 text-blue-300'
                     }`}>
-            {feedback.isPush() ? ' Push' : ' PR'}
+            {isProjectType ? 'Project' : feedback.isPush() ? 'Push' : 'PR'}
           </span>
 
                     {/* Status badge for FAILED */}
@@ -61,9 +66,7 @@ export function FeedbackCard({
                     <span className={`feedback-repo text-sm ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'} ml-2 truncate`}>
             {feedback.getRepositoryName()}
           </span>
-
-                    {/* Retry button */}
-                    {feedback.isFailed() && (
+                    {feedback.isFailed() && !hideRetry && (
                         <button
                             onClick={() => onRetry(feedback.id)}
                             disabled={isRetrying}
@@ -87,7 +90,7 @@ export function FeedbackCard({
                     {/* Collapse toggle  */}
                     <button
                         onClick={() => onToggleCollapse(feedback.id)}
-                        className={`p-2 ${theme === 'light' ? 'text-blue-600 hover:text-blue-500' : 'text-purple-600 hover:text-purple-500'}`}
+                        className={`p-2 ${theme === 'light' ? 'text-blue-700 hover:text-blue-700' : 'text-purple-600 hover:text-purple-500'}`}
                     >
                         {isCollapsed ? <FaChevronDown /> : <FaChevronUp />}
                     </button>

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { FeedbackDto } from '../dto/FeedbackDto';
 import { getMyFeedbacks, getAllFeedbacksMetadata } from '../api/user';
 
@@ -19,9 +19,13 @@ export function useFeedbacks() {
     const [hasPrevious, setHasPrevious] = useState(false);
 
     const [selectedRepo, setSelectedRepo] = useState('all');
-    const [selectedAuthor, setSelectedAuthor] = useState(null);
+    const [selectedAuthor, setSelectedAuthor] = useState('all');
     const [selectedType, setSelectedType] = useState('all');
     const [searchId, setSearchId] = useState('');
+
+    const isFirstRender = useRef(true);
+    const isLoadingFilters = useRef(false);
+    const isInitialized = useRef(false);
 
 
     const loadMetadata = useCallback(async () => {
@@ -36,21 +40,54 @@ export function useFeedbacks() {
         }
     }, []);
 
+    const convertTypeForApi = (frontendType) => {
+        if (!frontendType || frontendType === 'all') return 'all';
+        if (frontendType === 'PROJECT') return 'project';
+        if (frontendType === 'PROJECT_ANALYSIS') return 'project-analysis';
+        if (frontendType === 'PROJECT_AUDIT') return 'project-audit';
+        if (frontendType === 'PR_REVIEW') return 'pr';
+        if (frontendType === 'PUSH_REVIEW') return 'push';
+        if (frontendType === 'PR_AND_PUSH') return 'pr-and-push';
+        return frontendType.toLowerCase();
+    };
 
-    const loadFeedbacks = useCallback(async (page = 0) => {
+
+    const loadFeedbacks = useCallback(async (page = 0, overrideFilters = {}) => {
         try {
             const currentFilters = {
-                repository: selectedRepo,
-                author: selectedAuthor,
-                type: selectedType,
-                prId: searchId
+                repository: overrideFilters.repository ?? selectedRepo,
+                author: overrideFilters.author ?? selectedAuthor,
+                type: overrideFilters.type ?? selectedType,
+                prId: overrideFilters.prId ?? searchId
             };
 
-            const response = await getMyFeedbacks(page, pageSize, currentFilters);
+            // Convert type for API
+            let apiType = convertTypeForApi(currentFilters.type);
+
+            // If type is 'all', check if we're on project analysis page or dashboard
+            // This is determined by the initial type passed in overrideFilters
+            if (apiType === 'all' && !overrideFilters.type) {
+                apiType = 'pr-and-push'; // Default for dashboard
+            }
+
+            const apiFilters = {
+                repository: currentFilters.repository === 'all' ? null : currentFilters.repository,
+                author: currentFilters.author === 'all' ? null : currentFilters.author,
+                type: apiType,
+                prId: currentFilters.prId || null
+            };
+
+            console.log('Loading feedbacks with filters:', apiFilters, 'page:', page);
+
+            const response = await getMyFeedbacks(page, pageSize, apiFilters);
 
             if (!response?.feedbacks || !Array.isArray(response.feedbacks)) {
-                console.error('Invalid feedbacks data received:', response);
                 setFeedbacks([]);
+                setCurrentPage(0);
+                setTotalPages(0);
+                setTotalElements(0);
+                setHasNext(false);
+                setHasPrevious(false);
                 return;
             }
 
@@ -66,66 +103,51 @@ export function useFeedbacks() {
         } catch (err) {
             console.error('Failed to load feedbacks:', err);
             setFeedbacks([]);
+            setCurrentPage(0);
+            setTotalPages(0);
+            setTotalElements(0);
+            setHasNext(false);
+            setHasPrevious(false);
             setError(err.message);
         }
     }, [pageSize, selectedRepo, selectedAuthor, selectedType, searchId]);
 
+    // This effect runs ONLY when filters change
     useEffect(() => {
-        if (!loading) {
-            const currentFilters = {
-                repository: selectedRepo,
-                author: selectedAuthor,
-                type: selectedType,
-                prId: searchId
-            };
-
-            getMyFeedbacks(0, pageSize, currentFilters).then(response => {
-                if (!response?.feedbacks || !Array.isArray(response.feedbacks)) {
-                    console.error('Invalid feedbacks data received:', response);
-                    setFeedbacks([]);
-                    return;
-                }
-
-                const feedbackDtos = FeedbackDto.fromApiResponseArray(response.feedbacks);
-                const uniqueFeedbacks = FeedbackDto.removeDuplicates(feedbackDtos);
-
-                setFeedbacks(uniqueFeedbacks);
-                setCurrentPage(response.currentPage);
-                setTotalPages(response.totalPages);
-                setTotalElements(response.totalElements);
-                setHasNext(response.hasNext);
-                setHasPrevious(response.hasPrevious);
-            }).catch(err => {
-                console.error('Failed to load feedbacks:', err);
-                setFeedbacks([]);
-                setError(err.message);
-            });
+        // Skip first render
+        if (isFirstRender.current) {
+            isFirstRender.current = false;
+            return;
         }
-    }, [selectedRepo, selectedAuthor, selectedType, searchId, loading, pageSize]);
 
-
-    const loadAllFeedbacks = useCallback(async () => {
-        try {
-            const response = await getMyFeedbacks(0, 10000);
-            if (response?.feedbacks) {
-                const feedbackDtos = FeedbackDto.fromApiResponseArray(response.feedbacks);
-                setAllFeedbacks(feedbackDtos);
-            }
-        } catch (err) {
-            console.error('Failed to load all feedbacks:', err);
+        if (!isInitialized.current || isLoadingFilters.current) {
+            return;
         }
-    }, []);
 
+        isLoadingFilters.current = true;
 
-    const initialize = useCallback(async () => {
-        setLoading(true);
-        try {
-            await loadMetadata();
-            const response = await getMyFeedbacks(0, pageSize);
+        let apiType = convertTypeForApi(selectedType);
 
+        const apiFilters = {
+            repository: selectedRepo === 'all' ? null : selectedRepo,
+            author: selectedAuthor === 'all' ? null : selectedAuthor,
+            type: apiType,
+            prId: searchId || null
+        };
+
+        console.log('Filter changed, reloading page 0 with filters:', apiFilters);
+
+        setCurrentPage(0);
+
+        getMyFeedbacks(0, pageSize, apiFilters).then(response => {
             if (!response?.feedbacks || !Array.isArray(response.feedbacks)) {
+                console.error('Invalid feedbacks data received:', response);
                 setFeedbacks([]);
-                setAllFeedbacks([]);
+                setCurrentPage(0);
+                setTotalPages(0);
+                setTotalElements(0);
+                setHasNext(false);
+                setHasPrevious(false);
                 return;
             }
 
@@ -138,17 +160,94 @@ export function useFeedbacks() {
             setTotalElements(response.totalElements);
             setHasNext(response.hasNext);
             setHasPrevious(response.hasPrevious);
+        }).catch(err => {
+            console.error('Failed to load feedbacks:', err);
+            setFeedbacks([]);
+            setCurrentPage(0);
+            setTotalPages(0);
+            setTotalElements(0);
+            setHasNext(false);
+            setHasPrevious(false);
+            setError(err.message);
+        }).finally(() => {
+            isLoadingFilters.current = false;
+        });
+    }, [selectedRepo, selectedAuthor, selectedType, searchId, pageSize]);
 
-            // Load all feedbacks for filtering
+
+    const loadAllFeedbacks = useCallback(async () => {
+        try {
+            const response = await getMyFeedbacks(0, 10000, {
+                repository: null,
+                author: null,
+                type: 'all',
+                prId: null
+            });
+            if (response?.feedbacks) {
+                const feedbackDtos = FeedbackDto.fromApiResponseArray(response.feedbacks);
+                setAllFeedbacks(feedbackDtos);
+            }
+        } catch (err) {
+            console.error('Failed to load all feedbacks:', err);
+        }
+    }, []);
+
+
+    const initialize = useCallback(async (initialFilters = {}) => {
+        setLoading(true);
+        isInitialized.current = false;
+        isLoadingFilters.current = false;
+
+        try {
+            await loadMetadata();
+
+            let defaultType = initialFilters.selectedType || 'all';
+            let apiType = convertTypeForApi(defaultType);
+
+            if (apiType === 'all' && !initialFilters.selectedType) {
+                apiType = 'pr-and-push';
+            }
+
+            if (initialFilters.selectedType) {
+                setSelectedType(initialFilters.selectedType);
+            }
+
+            const response = await getMyFeedbacks(0, pageSize, {
+                repository: null,
+                author: null,
+                type: apiType,
+                prId: null
+            });
+
+            if (!response?.feedbacks || !Array.isArray(response.feedbacks)) {
+                setFeedbacks([]);
+                setCurrentPage(0);
+                setTotalPages(0);
+                setTotalElements(0);
+                setHasNext(false);
+                setHasPrevious(false);
+            } else {
+                const feedbackDtos = FeedbackDto.fromApiResponseArray(response.feedbacks);
+                const uniqueFeedbacks = FeedbackDto.removeDuplicates(feedbackDtos);
+
+                setFeedbacks(uniqueFeedbacks);
+                setCurrentPage(response.currentPage);
+                setTotalPages(response.totalPages);
+                setTotalElements(response.totalElements);
+                setHasNext(response.hasNext);
+                setHasPrevious(response.hasPrevious);
+            }
+
             await loadAllFeedbacks();
+
+            isInitialized.current = true;
         } catch (err) {
             console.error('Failed to initialize feedbacks:', err);
             setError(err.message);
         } finally {
             setLoading(false);
         }
-    }, [pageSize, loadMetadata, loadAllFeedbacks]);
-
+    }, [loadMetadata, loadAllFeedbacks, pageSize]);
 
     const refresh = useCallback(async () => {
         await loadMetadata();
@@ -177,12 +276,12 @@ export function useFeedbacks() {
     }, [loadFeedbacks]);
 
 
-    const updateFilters = useCallback(async (newFilters) => {
+    const updateFilters = useCallback((newFilters) => {
+        console.log('updateFilters called with:', newFilters);
+
+        // Update state immediately
         if (newFilters.repository !== undefined) {
             setSelectedRepo(newFilters.repository);
-            if (newFilters.repository !== selectedRepo) {
-                setSelectedAuthor(null);
-            }
         }
         if (newFilters.author !== undefined) {
             setSelectedAuthor(newFilters.author);
@@ -194,8 +293,8 @@ export function useFeedbacks() {
             setSearchId(newFilters.prId);
         }
 
-        setCurrentPage(0);
-    }, [selectedRepo]);
+        // The useEffect will handle the actual data loading when state changes
+    }, []);
 
 
     const getCurrentRepoAuthors = useCallback(() => {

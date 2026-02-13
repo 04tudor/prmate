@@ -85,7 +85,9 @@ public class SecurityConfig {
                         .requestMatchers("/prompts/**").authenticated()
                         .requestMatchers("/settings/**").authenticated()
 
-                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/admin/audit/**").hasRole("SUPER_ADMIN")
+                        .requestMatchers("/admin/prompts/**").hasRole("SUPER_ADMIN")
+                        .requestMatchers("/admin/**").hasRole("SUPER_ADMIN")
 
                         .anyRequest().denyAll()
                 )
@@ -164,7 +166,7 @@ public class SecurityConfig {
 
     @Bean
     public AuthenticationSuccessHandler authenticationSuccessHandler() {
-        return new SimpleUrlAuthenticationSuccessHandler(frontendUrl + "/user");
+        return new SimpleUrlAuthenticationSuccessHandler(frontendUrl + "/dashboard");
     }
 
     @Bean

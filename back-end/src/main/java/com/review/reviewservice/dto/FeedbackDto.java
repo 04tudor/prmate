@@ -16,6 +16,7 @@ public record FeedbackDto(
         String reviewedByUsername,
         int rate,
         BigDecimal cost,
-        FeedbackStatus status
+        FeedbackStatus status,
+        FeedbackType feedbackType
 ) {
 }

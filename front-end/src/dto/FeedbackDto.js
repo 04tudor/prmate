@@ -1,8 +1,14 @@
-
 export const FeedbackStatus = {
     PROCESSING: 'PROCESSING',
     COMPLETED: 'COMPLETED',
     FAILED: 'FAILED'
+};
+
+export const FeedbackType = {
+    PR_REVIEW: 'PR_REVIEW',
+    PUSH_REVIEW: 'PUSH_REVIEW',
+    PROJECT_ANALYSIS: 'PROJECT_ANALYSIS',
+    PROJECT_AUDIT: 'PROJECT_AUDIT'
 };
 
 export class RepositoryDetailsDto {
@@ -31,16 +37,23 @@ export class FeedbackDto {
         this.rate = data.rate || 0;
         this.cost = data.cost || 0;
         this.status = data.status || FeedbackStatus.PROCESSING;
+        this.feedbackType = data.feedbackType || FeedbackType.PR_REVIEW;
     }
 
+    isProjectAnalysis() {
+        return this.feedbackType === FeedbackType.PROJECT_ANALYSIS;
+    }
+
+    isProjectAudit() {
+        return this.feedbackType === FeedbackType.PROJECT_AUDIT;
+    }
 
     isPush() {
-        return this.prId == null;
+        return this.feedbackType === FeedbackType.PUSH_REVIEW || (this.prId == null && !this.isProjectAnalysis() && !this.isProjectAudit());
     }
 
-
     isPullRequest() {
-        return this.prId != null;
+        return this.feedbackType === FeedbackType.PR_REVIEW || this.prId != null;
     }
 
     getShortHash() {
@@ -59,18 +72,21 @@ export class FeedbackDto {
         return this.createdAt.toLocaleString(locale);
     }
 
-
     getRepositoryName() {
         return this.repository?.fullName || 'Unknown Repository';
     }
-
 
     isFailed() {
         return this.status === FeedbackStatus.FAILED;
     }
 
-
     getDisplayTitle() {
+        if (this.isProjectAudit()) {
+            return `Project Audit - ${this.getRepositoryName()}`;
+        }
+        if (this.isProjectAnalysis()) {
+            return `Project Analysis - ${this.getRepositoryName()}`;
+        }
         if (this.isPush()) {
             return `Push ${this.getShortHash()} by @${this.prAuthorUsername}`;
         }
@@ -78,17 +94,21 @@ export class FeedbackDto {
     }
 
     getDetailLine(locale = 'ro-RO') {
+        if (this.isProjectAudit()) {
+            return `Project Audit · ${this.getRepositoryName()} · ${this.getFormattedDateTime(locale)}`;
+        }
+        if (this.isProjectAnalysis()) {
+            return `Project Analysis · ${this.getRepositoryName()} · ${this.getFormattedDateTime(locale)}`;
+        }
         if (this.isPush()) {
             return `Push by @${this.prAuthorUsername} · Commit ${this.getShortHash()} · ${this.getFormattedDateTime(locale)}`;
         }
         return `PR #${this.prId} by @${this.prAuthorUsername} · ${this.getFormattedDateTime(locale)}`;
     }
 
-
     static fromApiResponse(data) {
         return new FeedbackDto(data);
     }
-
 
     static fromApiResponseArray(dataArray) {
         if (!Array.isArray(dataArray)) {
@@ -96,7 +116,6 @@ export class FeedbackDto {
         }
         return dataArray.map(data => FeedbackDto.fromApiResponse(data));
     }
-
 
     static removeDuplicates(feedbacks) {
         const uniqueMap = new Map();
@@ -115,7 +134,6 @@ export class FeedbackDto {
             return ascending ? timeA - timeB : timeB - timeA;
         });
     }
-
 
     static groupByRepository(feedbacks) {
         const grouped = feedbacks.reduce((acc, fb) => {
@@ -140,30 +158,19 @@ export class FeedbackDto {
         );
     }
 
-
-
-
-
-    /**
-     * Get unique repository names from feedbacks
-     */
     static getUniqueRepositories(feedbacks) {
         const repos = new Set(feedbacks.map(fb => fb.getRepositoryName()));
         return Array.from(repos).sort();
     }
 
-    /**
-     * Get unique authors from feedbacks
-     */
     static getUniqueAuthors(feedbacks) {
         const authors = new Set(
             feedbacks
                 .map(fb => fb.prAuthorUsername)
-                .filter(Boolean)
+                .filter(author => author && author !== 'Unknown' && author.trim() !== '')
         );
         return Array.from(authors).sort();
     }
-
 
     static getAuthorsForRepository(feedbacks, repositoryName) {
         if (repositoryName === 'all') {

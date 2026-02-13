@@ -1,9 +1,10 @@
 import { handleResponse } from "./handleResponse";
 import { UserDto } from "../dto/UserDto";
+const BASE_URL = process.env.REACT_APP_BACKEND_URL;
 
 
 export async function getUserInfo() {
-    const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/user`, {
+    const response = await fetch(`${BASE_URL}/user`, {
         credentials: 'include'
     });
     const data = await handleResponse(response, 'failed to load user Data');
@@ -15,7 +16,7 @@ export async function getUserInfo() {
 export async function updateAiPreference(ai, model) {
     const params = new URLSearchParams({ ai, model });
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/user/ai?${params}`,
+        `${BASE_URL}/user/ai?${params}`,
         {
             method: 'POST',
             credentials: 'include',
@@ -49,7 +50,7 @@ export async function getMyFeedbacks(page = 0, size = 10, filters = {}) {
     }
 
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/feedbacks?${params}`,
+        `${BASE_URL}/feedbacks?${params}`,
         {
             credentials: 'include'
         }
@@ -60,7 +61,7 @@ export async function getMyFeedbacks(page = 0, size = 10, filters = {}) {
 
 export async function getAllFeedbacksMetadata() {
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/feedbacks/metadata`,
+        `${BASE_URL}/feedbacks/metadata`,
         {
             credentials: 'include'
         }
@@ -70,7 +71,7 @@ export async function getAllFeedbacksMetadata() {
 
 
 export async function logoutUser() {
-    const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/logout`, {
+    const response = await fetch(`${BASE_URL}/logout`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' }

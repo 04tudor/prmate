@@ -3,6 +3,7 @@ package com.review.reviewservice.service;
 import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.FeedbackDto;
 import com.review.reviewservice.dto.FeedbackStatus;
+import com.review.reviewservice.dto.FeedbackType;
 import com.review.reviewservice.mapper.FeedbackMapper;
 import com.review.reviewservice.model.entity.Feedback;
 import com.review.reviewservice.model.entity.RepositoryEntity;
@@ -74,9 +75,23 @@ public class FeedbackService {
 
             if (type != null && !type.equals("all")) {
                 if (type.equals("pr")) {
-                    predicates.add(criteriaBuilder.isNotNull(root.get("prId")));
+                    predicates.add(criteriaBuilder.equal(root.get("feedbackType"), FeedbackType.PR_REVIEW));
                 } else if (type.equals("push")) {
-                    predicates.add(criteriaBuilder.isNull(root.get("prId")));
+                    predicates.add(criteriaBuilder.equal(root.get("feedbackType"), FeedbackType.PUSH_REVIEW));
+                } else if (type.equals("project")) {
+                    predicates.add(criteriaBuilder.or(
+                            criteriaBuilder.equal(root.get("feedbackType"), FeedbackType.PROJECT_ANALYSIS),
+                            criteriaBuilder.equal(root.get("feedbackType"), FeedbackType.PROJECT_AUDIT)
+                    ));
+                } else if (type.equals("project-analysis")) {
+                    predicates.add(criteriaBuilder.equal(root.get("feedbackType"), FeedbackType.PROJECT_ANALYSIS));
+                } else if (type.equals("project-audit")) {
+                    predicates.add(criteriaBuilder.equal(root.get("feedbackType"), FeedbackType.PROJECT_AUDIT));
+                } else if (type.equals("pr-and-push")) {
+                    predicates.add(criteriaBuilder.or(
+                            criteriaBuilder.equal(root.get("feedbackType"), FeedbackType.PR_REVIEW),
+                            criteriaBuilder.equal(root.get("feedbackType"), FeedbackType.PUSH_REVIEW)
+                    ));
                 }
             }
 

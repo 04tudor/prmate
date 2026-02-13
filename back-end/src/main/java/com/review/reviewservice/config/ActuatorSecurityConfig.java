@@ -1,4 +1,4 @@
-package com.review.reviewservice.config.security;
+package com.review.reviewservice.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

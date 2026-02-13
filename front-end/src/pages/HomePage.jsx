@@ -4,6 +4,7 @@ import {getUserInfo, logoutUser} from '../api/user';
 import { Code, BookOpen, Users, Menu, X } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { FaSun, FaMoon } from 'react-icons/fa';
+import Footer from "../components/Footer";
 
 export default function HomePage() {
   const [user, setUser] = useState(null);
@@ -64,11 +65,10 @@ export default function HomePage() {
 
   if (loading) {
     return (
-      <div className={`fixed inset-0 ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} flex items-center justify-center`}>
-        <div className="animate-pulse text-3xl sm:text-4xl md:text-5xl font-bold">
-          Code Review Hub
+        <div className={`min-h-screen flex items-center justify-center ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'}`}>
+          <div className={`animate-spin rounded-full h-8 w-8 ${theme === 'light' ? 'border-t-2 border-b-2 border-blue-600' : 'border-t-2 border-b-2 border-purple-600'}`}></div>
+          <span className="ml-2">Loading...</span>
         </div>
-      </div>
     );
   }
 
@@ -79,16 +79,18 @@ export default function HomePage() {
   ];
 
   return (
-    <div className={`relative min-h-screen ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito']`}>
-      {theme === 'dark' && (
-        <div className="absolute inset-0 z-0 opacity-30">
-          <div className="absolute inset-0 bg-gradient-to-br from-purple-900 via-indigo-900 to-blue-900 animate-gradient-x"></div>
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-transparent via-black/50 to-black opacity-70"></div>
-        </div>
-      )}
+      <div className={`relative min-h-screen ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito'] flex flex-col`}>
+        {/* Background */}
+        {theme === 'dark' && (
+            <div className="absolute inset-0 z-0 opacity-30">
+              <div className="absolute inset-0 bg-gradient-to-br from-purple-900 via-indigo-900 to-blue-900 animate-gradient-x"></div>
+              <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-transparent via-black/50 to-black opacity-70"></div>
+            </div>
+        )}
 
-        <nav className={`relative z-50 px-4 sm:px-8 py-4 sm:py-6 flex justify-between items-center`}>
-          <Link to="/" className={`text-2xl sm:text-3xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'} tracking-wider hover:scale-105 transition-transform`}>
+        {/* Navbar */}
+        <nav className={`relative z-50 px-4 sm:px-6 py-4 flex justify-between items-center backdrop-blur-lg border-b ${theme === 'light' ? 'bg-white/90 border-gray-200' : 'bg-black/90 border-gray-800'}`}>
+          <Link to="/" className={`text-xl sm:text-2xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'} tracking-wider hover:scale-105 transition no-underline`}>
             Code Review Hub
           </Link>
           <div className="hidden sm:flex items-center space-x-6">
@@ -110,7 +112,7 @@ export default function HomePage() {
             </div>
             {user ? (
                 <div className="flex items-center space-x-4">
-                  <Link to="/user" className="flex-shrink-0">
+                  <Link to="/dashboard" className="flex-shrink-0">
                     {user.avatar ? (
                         <img
                             src={user.avatar}
@@ -128,7 +130,7 @@ export default function HomePage() {
                   </button>
                 </div>
             ) : (
-                <Link to="/login" className={`px-8 py-3 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 text-white hover:bg-purple-500'} rounded-full transition-all font-medium`}>
+                <Link to="/login" className={`px-8 py-3 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 text-white hover:bg-purple-500'} rounded-full transition-all font-medium no-underline`}>
                   Login with Bitbucket
                 </Link>
             )}
@@ -165,7 +167,7 @@ export default function HomePage() {
               </div>
               {user ? (
                   <div className="flex flex-col items-center space-y-4">
-                    <Link to="/user" onClick={toggleMenu}>
+                    <Link to="/dashboard" onClick={toggleMenu}>
                       {user.avatar ? (
                           <img src={user.avatar} alt="Avatar" className={`w-12 h-12 rounded-full border-2 ${theme === 'light' ? 'border-blue-600' : 'border-purple-600'}`} />
                       ) : (
@@ -179,7 +181,7 @@ export default function HomePage() {
                     </button>
                   </div>
               ) : (
-                  <Link to="/login" onClick={toggleMenu} className={`w-full px-8 py-4 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 text-white hover:bg-purple-500'} rounded-full transition-all text-center font-medium`}>
+                  <Link to="/login" onClick={toggleMenu} className={`w-full px-8 py-4 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 text-white hover:bg-purple-500'} rounded-full transition-all text-center font-medium no-underline`}>
                     Login with Bitbucket
                   </Link>
               )}
@@ -192,7 +194,7 @@ export default function HomePage() {
         )}
 
         {/* Hero Section */}
-        <main className={`relative z-40 container mx-auto px-4 sm:px-8 py-12 sm:py-16 grid grid-cols-1 md:grid-cols-2 gap-8 items-start`}>
+        <main className={`relative z-40 flex-grow container mx-auto px-4 sm:px-6 py-12 sm:py-16 grid grid-cols-1 md:grid-cols-2 gap-8 items-start`}>
           <div className="space-y-6 relative h-[22rem] sm:h-96 md:h-80 lg:h-64 overflow-hidden">
             {heroSections.map((section, idx) => (
                 <div key={idx} className={`absolute inset-x-0 ${section.active ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-20 pointer-events-none'} transition-all duration-700 ease-in-out`}>
@@ -205,7 +207,7 @@ export default function HomePage() {
                 </div>
             ))}
             <div className="absolute bottom-0 left-0 w-full">
-              <Link to="/login" className={`block w-full px-8 py-4 text-center text-lg font-medium ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 text-white hover:bg-purple-500'} rounded-full transition-all shadow-lg hover:shadow-xl`}>
+              <Link to="/login" className={`block w-full px-8 py-4 text-center text-lg font-medium ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 text-white hover:bg-purple-500'} rounded-full transition-all shadow-lg hover:shadow-xl no-underline`}>
                 Login with Bitbucket
               </Link>
             </div>
@@ -213,22 +215,22 @@ export default function HomePage() {
 
           <div className="hidden lg:block relative">
             <div className={`absolute -inset-2 ${theme === 'light' ? 'bg-blue-600/30' : 'bg-purple-600/30'} rounded-3xl blur-2xl animate-pulse`}></div>
-            <div className={`relative ${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border border-${theme === 'light' ? 'black/10' : 'white/10'} rounded-3xl p-6 sm:p-8 shadow-2xl`}>
+            <div className={`relative ${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-3xl p-6 sm:p-8 shadow-2xl`}>
             <pre className={`font-mono text-sm sm:text-base ${theme === 'light' ? 'text-black/80' : 'text-white/80'}`}>
-                  <code>{`// AI-Powered Code Review
-    function reviewPR(changes) {
-      const analysis = await ai.review(changes);
-      const feedback = generateComments(analysis);
-      postToBitbucket(feedback);
-      return "Code improved ✓";
-    }`}</code>
+              <code>{`// AI-Powered Code Review
+function reviewPR(changes) {
+  const analysis = await ai.review(changes);
+  const feedback = generateComments(analysis);
+  postToBitbucket(feedback);
+  return "Code improved ✓";
+}`}</code>
             </pre>
             </div>
           </div>
         </main>
 
         {/* Features Section */}
-        <section className={`relative z-40 container mx-auto px-4 sm:px-8 py-12 sm:py-16`}>
+        <section className={`relative z-40 container mx-auto px-4 sm:px-6 py-12 sm:py-16`}>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-8">
             {[
               { icon: Code, title: "AI Code Review", description: "Instant, intelligent feedback on every pull request using advanced models.", bgColor: theme === 'light' ? 'bg-blue-100/30' : 'bg-purple-900/30' },
@@ -237,7 +239,7 @@ export default function HomePage() {
             ].map((feature, i) => {
               const Icon = feature.icon;
               return (
-                  <div key={i} className={`${feature.bgColor} backdrop-blur-lg border border-${theme === 'light' ? 'black/10' : 'white/10'} rounded-3xl p-6 sm:p-8 text-center relative group overflow-hidden transform transition-all duration-500 ease-in-out hover:scale-[1.03] hover:shadow-2xl`}>
+                  <div key={i} className={`${feature.bgColor} backdrop-blur-lg border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-3xl p-6 sm:p-8 text-center relative group overflow-hidden transform transition-all duration-500 ease-in-out hover:scale-[1.03] hover:shadow-2xl`}>
                     <div className={`absolute -inset-2 ${theme === 'light' ? 'bg-blue-600/20' : 'bg-purple-600/20'} rounded-3xl opacity-0 group-hover:opacity-100 blur-2xl transition-all duration-500 ease-in-out`}></div>
                     <div className="mb-4 sm:mb-6 flex items-center justify-center">
                       <Icon className={`text-6xl sm:text-7xl md:text-8xl opacity-80 ${theme === 'light' ? 'text-black' : 'text-white'}`} strokeWidth={1.5} />
@@ -255,19 +257,7 @@ export default function HomePage() {
         </section>
 
         {/* Footer */}
-        <footer className={`relative z-40 ${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border-t border-${theme === 'light' ? 'black/10' : 'white/10'} py-12 sm:py-16`}>
-          <div className="container mx-auto px-4 sm:px-8 text-center">
-            <h5 className={`text-xl sm:text-2xl font-bold mb-4 sm:mb-6 text-transparent bg-clip-text bg-gradient-to-r ${theme === 'light' ? 'from-blue-400 to-blue-600' : 'from-purple-400 to-blue-500'}`}>
-              Code Review Hub
-            </h5>
-            <p className={`text-sm sm:text-base ${theme === 'light' ? 'text-black/80' : 'text-white/80'} mb-8`}>
-              AI-powered code review integrated directly with Bitbucket.
-            </p>
-            <div className={`text-center ${theme === 'light' ? 'text-black/50' : 'text-white/50'} text-xs sm:text-sm`}>
-              © {new Date().getFullYear()} Code Review Hub. All rights reserved.
-            </div>
-          </div>
-        </footer>
+        <Footer theme={theme}/>
 
       {/* Custom Tailwind Animations */}
       <style jsx global>{`

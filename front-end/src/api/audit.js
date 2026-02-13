@@ -1,5 +1,7 @@
+const BASE_URL = process.env.REACT_APP_BACKEND_URL;
+
 export async function getAuditLogById(id) {
-    const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/admin/audit/${id}`, {
+    const res = await fetch(`${BASE_URL}/admin/audit/${id}`, {
         method: 'GET',
         credentials: 'include',
         headers: {
@@ -14,7 +16,7 @@ export async function getAuditLogById(id) {
 }
 
 export async function getAllAuditLogs(page = 0, size = 50) {
-    const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/admin/audit?page=${page}&size=${size}`, {
+    const res = await fetch(`${BASE_URL}/admin/audit?page=${page}&size=${size}`, {
         method: 'GET',
         credentials: 'include',
         headers: {
@@ -41,7 +43,7 @@ export async function filterAuditLogs(filters = {}, page = 0, size = 50) {
     params.append('page', page);
     params.append('size', size);
 
-    const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/admin/audit/filter?${params.toString()}`, {
+    const res = await fetch(`${BASE_URL}/admin/audit/filter?${params.toString()}`, {
         method: 'GET',
         credentials: 'include',
         headers: {
@@ -56,7 +58,7 @@ export async function filterAuditLogs(filters = {}, page = 0, size = 50) {
 }
 
 export async function cleanupAuditLogs(days = 30) {
-    const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/admin/audit/cleanup?days=${days}`, {
+    const res = await fetch(`${BASE_URL}/admin/audit/cleanup?days=${days}`, {
         method: 'DELETE',
         credentials: 'include',
         headers: {
@@ -71,7 +73,7 @@ export async function cleanupAuditLogs(days = 30) {
 }
 
 export async function getAuditStats() {
-    const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/admin/audit/stats`, {
+    const res = await fetch(`${BASE_URL}/admin/audit/stats`, {
         method: 'GET',
         credentials: 'include',
         headers: {

@@ -21,7 +21,7 @@ import java.util.List;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class AiClient {
+public class AiClientService {
 
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;

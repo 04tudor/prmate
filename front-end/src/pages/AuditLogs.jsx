@@ -1,23 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {getUserInfo, logoutUser} from '../api/user';
+import {getUserInfo} from '../api/user';
 import { getAllAuditLogs, filterAuditLogs, cleanupAuditLogs, getAuditStats, getAuditLogById } from '../api/audit';
-import {Menu, X, Filter, Trash2, BarChart3, ChevronLeft, ChevronRight, Search, ArrowLeft, Eye} from 'lucide-react';
+import {Filter, Trash2, BarChart3, ChevronLeft, ChevronRight, Search, Eye} from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
-import { FaSun, FaMoon } from 'react-icons/fa';
+import UserMenu from "../components/UserMenu";
+
 
 export default function AuditLogs() {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [logs, setLogs] = useState([]);
     const [stats, setStats] = useState(null);
-    const [menuOpen, setMenuOpen] = useState(false);
     const [filterOpen, setFilterOpen] = useState(false);
     const [error, setError] = useState(null);
     const [successMsg, setSuccessMsg] = useState(null);
     const [selectedLog, setSelectedLog] = useState(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [loadingDetail, setLoadingDetail] = useState(false);
+
     const navigate = useNavigate();
     const { theme, setTheme } = useTheme();
 
@@ -88,23 +89,16 @@ export default function AuditLogs() {
         document.body.className = theme === 'light' ? 'bg-white text-black' : 'bg-black text-white';
     }, [theme]);
 
-    const handleLogout = async () => {
-        try {
-            await logoutUser();
-            navigate('/');
-        } catch (err) {
-            console.error('Logout error:', err);
-            setError('Failed to log out. Please try again.');
+    useEffect(() => {
+        const savedTheme = localStorage.getItem('theme');
+        if (savedTheme && ['light', 'dark'].includes(savedTheme)) {
+            setTheme(savedTheme);
+        } else {
+            setTheme('dark');
         }
-    };
+    }, [setTheme]);
 
-    const handleThemeToggle = (selectedTheme) => {
-        setTheme(selectedTheme);
-    };
 
-    const toggleMenu = () => {
-        setMenuOpen(prev => !prev);
-    };
 
     const handleFilterChange = (e) => {
         const { name, value } = e.target;
@@ -214,126 +208,29 @@ export default function AuditLogs() {
 
     if (loading && !logs.length) {
         return (
-            <div className={`fixed inset-0 ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} flex items-center justify-center`}>
-                <div className="animate-pulse text-3xl sm:text-4xl md:text-5xl font-bold">
-                    Loading Audit Logs...
-                </div>
+            <div className={`min-h-screen flex items-center justify-center ${
+                theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'
+            }`}>
+                <div className={`animate-spin rounded-full h-8 w-8 ${
+                    theme === 'light'
+                        ? 'border-t-2 border-b-2 border-blue-600'
+                        : 'border-t-2 border-b-2 border-purple-600'
+                }`}></div>
+                <span className="ml-2">Loading Audit Logs...</span>
             </div>
         );
     }
 
     return (
-        <div className={`relative min-h-screen ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito']`}>
+        <div className={`relative min-h-screen ${
+            theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'
+        } overflow-hidden font-['Gabarito'] flex flex-col`}>
+            {/* Background */}
             {theme === 'dark' && (
                 <div className="absolute inset-0 z-0 opacity-30">
                     <div className="absolute inset-0 bg-gradient-to-br from-purple-900 via-indigo-900 to-blue-900 animate-gradient-x"></div>
                     <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-transparent via-black/50 to-black opacity-70"></div>
                 </div>
-            )}
-
-            {/* Navigation */}
-            <nav className={`relative z-50 px-4 sm:px-8 py-4 sm:py-6 flex justify-between items-center`}>
-                <div className="flex items-center space-x-4">
-                    <button
-                        onClick={() => navigate('/user')}
-                        className={`p-2 rounded-full ${theme === 'light' ? 'hover:bg-gray-100' : 'hover:bg-gray-800'} transition-colors`}
-                    >
-                        <ArrowLeft size={24} className={theme === 'light' ? 'text-black' : 'text-white'} />
-                    </button>
-                    <h1 className={`text-2xl sm:text-3xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'} tracking-wider`}>
-                        Log Page
-                    </h1>
-                </div>
-                <div className="hidden sm:flex items-center space-x-6">
-                    <div className="flex space-x-2">
-                        <button
-                            onClick={() => handleThemeToggle('light')}
-                            className={`p-2 rounded-full ${theme === 'light' ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'} transition-colors`}
-                            title="Light Theme"
-                        >
-                            <FaSun size={20} />
-                        </button>
-                        <button
-                            onClick={() => handleThemeToggle('dark')}
-                            className={`p-2 rounded-full ${theme === 'dark' ? 'bg-gray-800 text-white' : 'bg-blue-600 text-gray-300 hover:bg-blue-500'} transition-colors`}
-                            title="Dark Theme"
-                        >
-                            <FaMoon size={20} />
-                        </button>
-                    </div>
-                    {user && (
-                        <div className="flex items-center space-x-4">
-                            <Link to="/user" className="flex-shrink-0">
-                                {user.avatar ? (
-                                    <img
-                                        src={user.avatar}
-                                        alt="User avatar"
-                                        className={`w-10 h-10 rounded-full object-cover border-2 ${theme === 'light' ? 'border-blue-600 hover:border-blue-400' : 'border-purple-600 hover:border-purple-400'} transition-colors`}
-                                    />
-                                ) : (
-                                    <div className={`w-10 h-10 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500' : 'bg-purple-600 hover:bg-purple-500'} text-white rounded-full flex items-center justify-center text-lg font-bold transition-all`}>
-                                        {user.name?.[0]?.toUpperCase() || user.username[0].toUpperCase()}
-                                    </div>
-                                )}
-                            </Link>
-                            <button onClick={handleLogout} className={`px-4 py-2 border ${theme === 'light' ? 'border-blue-600 hover:bg-blue-600 text-black hover:text-white' : 'border-purple-600 hover:bg-purple-600 text-white'} rounded-full transition-colors`}>
-                                Logout
-                            </button>
-                        </div>
-                    )}
-                </div>
-                <button className="sm:hidden p-2" onClick={toggleMenu}>
-                    {menuOpen ? <X size={24} className={theme === 'light' ? 'text-black' : 'text-white'} /> : <Menu size={24} className={theme === 'light' ? 'text-black' : 'text-white'} />}
-                </button>
-            </nav>
-
-            {/* Mobile Menu */}
-            <div
-                className={`sm:hidden fixed top-0 right-0 h-full w-64 z-50 ${theme === 'light' ? 'bg-white/95' : 'bg-black/95'} backdrop-blur-lg transform transition-all duration-300 ease-in-out ${
-                    menuOpen ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'
-                }`}
-            >
-                <div className="flex flex-col h-full px-4 py-6 space-y-6">
-                    <button className="self-end p-2" onClick={toggleMenu}>
-                        <X size={24} className={theme === 'light' ? 'text-black' : 'text-white'} />
-                    </button>
-                    <div className="flex flex-col space-y-4 flex-grow items-center">
-                        <div className="flex space-x-2">
-                            <button
-                                onClick={() => handleThemeToggle('light')}
-                                className={`p-2 rounded-full ${theme === 'light' ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'} transition-colors`}
-                            >
-                                <FaSun size={20} />
-                            </button>
-                            <button
-                                onClick={() => handleThemeToggle('dark')}
-                                className={`p-2 rounded-full ${theme === 'dark' ? 'bg-gray-800 text-white' : 'bg-blue-600 text-gray-300 hover:bg-blue-500'} transition-colors`}
-                            >
-                                <FaMoon size={20} />
-                            </button>
-                        </div>
-                        {user && (
-                            <div className="flex flex-col items-center space-y-4">
-                                <Link to="/user" onClick={toggleMenu}>
-                                    {user.avatar ? (
-                                        <img src={user.avatar} alt="Avatar" className={`w-12 h-12 rounded-full border-2 ${theme === 'light' ? 'border-blue-600' : 'border-purple-600'}`} />
-                                    ) : (
-                                        <div className={`w-12 h-12 ${theme === 'light' ? 'bg-blue-600' : 'bg-purple-600'} text-white rounded-full flex items-center justify-center text-xl font-bold`}>
-                                            {user.name?.[0]?.toUpperCase() || user.username[0].toUpperCase()}
-                                        </div>
-                                    )}
-                                </Link>
-                                <button onClick={() => { handleLogout(); toggleMenu(); }} className={`w-full px-4 py-2 border ${theme === 'light' ? 'border-blue-600 hover:bg-blue-600 text-black hover:text-white' : 'border-purple-600 hover:bg-purple-600 text-white'} rounded-full transition-colors`}>
-                                    Logout
-                                </button>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {menuOpen && (
-                <div className="sm:hidden fixed inset-0 bg-black/50 z-40" onClick={toggleMenu}></div>
             )}
 
             {/* Detail Modal */}
@@ -349,9 +246,9 @@ export default function AuditLogs() {
                             </h2>
                             <button
                                 onClick={closeModal}
-                                className={`p-2 rounded-full ${theme === 'light' ? 'hover:bg-gray-200' : 'hover:bg-gray-700'} transition-colors`}
+                                className={`p-2 rounded-full ${theme === 'light' ? 'hover:bg-gray-200' : 'hover:bg-gray-700'} transition-colors text-2xl leading-none`}
                             >
-                                <X size={24} className={theme === 'light' ? 'text-black' : 'text-white'} />
+                                ✕
                             </button>
                         </div>
 
@@ -450,16 +347,43 @@ export default function AuditLogs() {
                 </div>
             )}
 
+            {/* Navbar */}
+            <nav className={`relative z-50 px-4 sm:px-6 py-4 flex justify-between items-center backdrop-blur-lg border-b ${
+                theme === 'light'
+                    ? 'bg-white/90 border-gray-200'
+                    : 'bg-black/90 border-gray-800'
+            }`}>
+                <Link to="/dashboard" className={`text-xl sm:text-2xl font-bold ${
+                    theme === 'light' ? 'text-black' : 'text-white'
+                } tracking-wider hover:scale-105 transition no-underline`}>
+                    Code Review Hub
+                </Link>
+
+                {/*  UserMenu */}
+                <UserMenu
+                    user={user}
+                    theme={theme}
+                    onThemeChange={setTheme}
+                    onError={setError}
+                />
+
+            </nav>
+
             {/* Main Content */}
-            <main className={`relative z-40 container mx-auto px-4 sm:px-8 py-8`}>
+            <main className="relative z-40 px-4 sm:px-6 py-6 flex-grow max-w-7xl mx-auto w-full">
                 {/* Header */}
-                <div className="mb-8">
-                    <h1 className={`text-3xl sm:text-4xl md:text-5xl font-bold mb-4 text-transparent bg-clip-text bg-gradient-to-r ${theme === 'light' ? 'from-blue-400 to-blue-600' : 'from-purple-400 to-blue-500'}`}>
-                        Audit Logs
-                    </h1>
-                    <p className={`text-base sm:text-lg ${theme === 'light' ? 'text-black/80' : 'text-white/80'}`}>
-                        Monitor and analyze system access and activities
-                    </p>
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                    <h2 className="text-2xl font-bold">Audit Logs</h2>
+                    <Link
+                        to="/dashboard"
+                        className={`text-sm font-medium ${
+                            theme === 'light'
+                                ? 'text-blue-600 hover:text-blue-500'
+                                : 'text-purple-600 hover:text-purple-500'
+                        } underline-offset-2 hover:underline`}
+                    >
+                        Back to Dashboard
+                    </Link>
                 </div>
 
                 {/* Error/Success Messages */}
@@ -476,8 +400,8 @@ export default function AuditLogs() {
 
                 {/* Stats Cards */}
                 {stats && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
-                        <div className={`${theme === 'light' ? 'bg-blue-100/30' : 'bg-purple-900/30'} backdrop-blur-lg border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-6`}>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-6">
+                        <div className={`${theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'} backdrop-blur-md border rounded-2xl p-6 shadow-xl`}>
                             <div className="flex items-center justify-between">
                                 <div>
                                     <p className={`text-sm ${theme === 'light' ? 'text-black/60' : 'text-white/60'} mb-1`}>Total Logs</p>
@@ -486,7 +410,7 @@ export default function AuditLogs() {
                                 <BarChart3 className={`${theme === 'light' ? 'text-blue-600' : 'text-purple-400'}`} size={40} />
                             </div>
                         </div>
-                        <div className={`${theme === 'light' ? 'bg-blue-100/30' : 'bg-blue-900/30'} backdrop-blur-lg border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-6`}>
+                        <div className={`${theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'} backdrop-blur-md border rounded-2xl p-6 shadow-xl`}>
                             <div className="flex items-center justify-between">
                                 <div>
                                     <p className={`text-sm ${theme === 'light' ? 'text-black/60' : 'text-white/60'} mb-1`}>Last 7 Days</p>
@@ -495,7 +419,7 @@ export default function AuditLogs() {
                                 <BarChart3 className={`${theme === 'light' ? 'text-blue-600' : 'text-blue-400'}`} size={40} />
                             </div>
                         </div>
-                        <div className={`${theme === 'light' ? 'bg-blue-100/30' : 'bg-indigo-900/30'} backdrop-blur-lg border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-6`}>
+                        <div className={`${theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'} backdrop-blur-md border rounded-2xl p-6 shadow-xl`}>
                             <div className="flex items-center justify-between">
                                 <div>
                                     <p className={`text-sm ${theme === 'light' ? 'text-black/60' : 'text-white/60'} mb-1`}>Last 24 Hours</p>
@@ -508,18 +432,18 @@ export default function AuditLogs() {
                 )}
 
                 {/* Action Bar */}
-                <div className={`${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-4 mb-6 flex flex-wrap gap-4 items-center justify-between`}>
+                <div className={`${theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'} backdrop-blur-md border rounded-2xl p-4 mb-6 flex flex-wrap gap-4 items-center justify-between shadow-xl`}>
                     <div className="flex flex-wrap gap-3">
                         <button
                             onClick={() => setFilterOpen(!filterOpen)}
-                            className={`px-4 py-2 rounded-full flex items-center space-x-2 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'} transition-all`}
+                            className={`px-4 py-2 rounded-lg flex items-center space-x-2 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'} transition-all shadow-lg`}
                         >
                             <Filter size={18} />
                             <span>Filter</span>
                         </button>
                         <button
                             onClick={() => handleCleanup(10)}
-                            className={`px-4 py-2 rounded-full flex items-center space-x-2 border ${theme === 'light' ? 'border-red-600 text-red-600 hover:bg-red-600 hover:text-white' : 'border-red-500 text-red-500 hover:bg-red-500 hover:text-white'} transition-all`}
+                            className={`px-4 py-2 rounded-lg flex items-center space-x-2 border ${theme === 'light' ? 'border-red-600 text-red-600 hover:bg-red-600 hover:text-white' : 'border-red-500 text-red-500 hover:bg-red-500 hover:text-white'} transition-all`}
                         >
                             <Trash2 size={18} />
                             <span>Cleanup (10d)</span>
@@ -533,7 +457,7 @@ export default function AuditLogs() {
                                 setPageSize(Number(e.target.value));
                                 setCurrentPage(0);
                             }}
-                            className={`px-3 py-1 rounded-lg ${theme === 'light' ? 'bg-white border-black/20 text-black' : 'bg-gray-800 border-white/20 text-white'} border focus:outline-none`}
+                            className={`px-3 py-2 rounded-lg ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} border focus:outline-none focus:ring-2 focus:ring-purple-500`}
                         >
                             <option value={25}>25</option>
                             <option value={50}>50</option>
@@ -544,49 +468,49 @@ export default function AuditLogs() {
 
                 {/* Filter Panel */}
                 {filterOpen && (
-                    <div className={`${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-6 mb-6`}>
+                    <div className={`${theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'} backdrop-blur-md border rounded-2xl p-6 mb-6 shadow-xl`}>
                         <h3 className={`text-xl font-bold mb-4 ${theme === 'light' ? 'text-black' : 'text-white'}`}>Filter Logs</h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
                             <div>
-                                <label className={`block text-sm mb-2 ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Username</label>
+                                <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Username</label>
                                 <input
                                     type="text"
                                     name="username"
                                     value={filters.username}
                                     onChange={handleFilterChange}
                                     placeholder="Enter username"
-                                    className={`w-full px-4 py-2 rounded-lg ${theme === 'light' ? 'bg-white border-black/20 text-black' : 'bg-gray-800 border-white/20 text-white'} border focus:outline-none`}
+                                    className={`w-full px-4 py-2.5 rounded-lg ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} border focus:outline-none focus:ring-2 focus:ring-purple-500`}
                                 />
                             </div>
                             <div>
-                                <label className={`block text-sm mb-2 ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Path</label>
+                                <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Path</label>
                                 <input
                                     type="text"
                                     name="path"
                                     value={filters.path}
                                     onChange={handleFilterChange}
                                     placeholder="e.g., /api/users"
-                                    className={`w-full px-4 py-2 rounded-lg ${theme === 'light' ? 'bg-white border-black/20 text-black' : 'bg-gray-800 border-white/20 text-white'} border focus:outline-none`}
+                                    className={`w-full px-4 py-2.5 rounded-lg ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} border focus:outline-none focus:ring-2 focus:ring-purple-500`}
                                 />
                             </div>
                             <div>
-                                <label className={`block text-sm mb-2 ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Status Code</label>
+                                <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Status Code</label>
                                 <input
                                     type="number"
                                     name="status"
                                     value={filters.status}
                                     onChange={handleFilterChange}
                                     placeholder="e.g., 200"
-                                    className={`w-full px-4 py-2 rounded-lg ${theme === 'light' ? 'bg-white border-black/20 text-black' : 'bg-gray-800 border-white/20 text-white'} border focus:outline-none`}
+                                    className={`w-full px-4 py-2.5 rounded-lg ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} border focus:outline-none focus:ring-2 focus:ring-purple-500`}
                                 />
                             </div>
                             <div>
-                                <label className={`block text-sm mb-2 ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Method</label>
+                                <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Method</label>
                                 <select
                                     name="method"
                                     value={filters.method}
                                     onChange={handleFilterChange}
-                                    className={`w-full px-4 py-2 rounded-lg ${theme === 'light' ? 'bg-white border-black/20 text-black' : 'bg-gray-800 border-white/20 text-white'} border focus:outline-none`}
+                                    className={`w-full px-4 py-2.5 rounded-lg ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} border focus:outline-none focus:ring-2 focus:ring-purple-500`}
                                 >
                                     <option value="">All Methods</option>
                                     <option value="GET">GET</option>
@@ -596,37 +520,37 @@ export default function AuditLogs() {
                                 </select>
                             </div>
                             <div>
-                                <label className={`block text-sm mb-2 ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>From Date</label>
+                                <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>From Date</label>
                                 <input
                                     type="datetime-local"
                                     name="from"
                                     value={filters.from}
                                     onChange={handleFilterChange}
-                                    className={`w-full px-4 py-2 rounded-lg ${theme === 'light' ? 'bg-white border-black/20 text-black' : 'bg-gray-800 border-white/20 text-white'} border focus:outline-none`}
+                                    className={`w-full px-4 py-2.5 rounded-lg ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} border focus:outline-none focus:ring-2 focus:ring-purple-500`}
                                 />
                             </div>
                             <div>
-                                <label className={`block text-sm mb-2 ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>To Date</label>
+                                <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>To Date</label>
                                 <input
                                     type="datetime-local"
                                     name="to"
                                     value={filters.to}
                                     onChange={handleFilterChange}
-                                    className={`w-full px-4 py-2 rounded-lg ${theme === 'light' ? 'bg-white border-black/20 text-black' : 'bg-gray-800 border-white/20 text-white'} border focus:outline-none`}
+                                    className={`w-full px-4 py-2.5 rounded-lg ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} border focus:outline-none focus:ring-2 focus:ring-purple-500`}
                                 />
                             </div>
                         </div>
                         <div className="flex gap-3">
                             <button
                                 onClick={handleApplyFilter}
-                                className={`px-6 py-2 rounded-full flex items-center space-x-2 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'} transition-all`}
+                                className={`px-6 py-2.5 rounded-lg flex items-center space-x-2 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'} transition-all font-semibold shadow-lg`}
                             >
                                 <Search size={18} />
                                 <span>Apply Filters</span>
                             </button>
                             <button
                                 onClick={handleClearFilters}
-                                className={`px-6 py-2 rounded-full border ${theme === 'light' ? 'border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white' : 'border-purple-600 text-purple-400 hover:bg-purple-600 hover:text-white'} transition-all`}
+                                className={`px-6 py-2.5 rounded-lg border ${theme === 'light' ? 'border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white' : 'border-purple-600 text-purple-400 hover:bg-purple-600 hover:text-white'} transition-all font-semibold`}
                             >
                                 Clear Filters
                             </button>
@@ -635,7 +559,7 @@ export default function AuditLogs() {
                 )}
 
                 {/* Logs Table */}
-                <div className={`${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl overflow-hidden`}>
+                <div className={`${theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'} backdrop-blur-md border rounded-2xl overflow-hidden shadow-xl`}>
                     <div className="overflow-x-auto">
                         <table className="w-full">
                             <thead className={`${theme === 'light' ? 'bg-blue-100/50' : 'bg-purple-900/30'}`}>
@@ -650,7 +574,7 @@ export default function AuditLogs() {
                                 <th className={`px-4 py-3 text-left text-sm font-semibold ${theme === 'light' ? 'text-black' : 'text-white'}`}>Actions</th>
                             </tr>
                             </thead>
-                            <tbody className="divide-y divide-white/10">
+                            <tbody className={`divide-y ${theme === 'light' ? 'divide-gray-200' : 'divide-white/10'}`}>
                             {logs.map((log, index) => (
                                 <tr key={log.id || index} className={`${theme === 'light' ? 'hover:bg-blue-50/50' : 'hover:bg-white/5'} transition-colors`}>
                                     <td className={`px-4 py-3 text-sm ${theme === 'light' ? 'text-black/80' : 'text-white/80'}`}>
@@ -691,7 +615,7 @@ export default function AuditLogs() {
 
                     {/* Pagination */}
                     {totalPages > 1 && (
-                        <div className={`flex items-center justify-between px-4 py-4 border-t ${theme === 'light' ? 'border-black/10' : 'border-white/10'}`}>
+                        <div className={`flex items-center justify-between px-4 py-4 border-t ${theme === 'light' ? 'border-gray-200' : 'border-white/10'}`}>
                             <button
                                 onClick={() => setCurrentPage(prev => Math.max(0, prev - 1))}
                                 disabled={currentPage === 0}
@@ -699,14 +623,14 @@ export default function AuditLogs() {
                                     currentPage === 0
                                         ? theme === 'light' ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-gray-800 text-gray-600 cursor-not-allowed'
                                         : theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
-                                } transition-all`}
+                                } transition-all font-semibold`}
                             >
                                 <ChevronLeft size={18} />
                                 <span>Previous</span>
                             </button>
-                            <span className={`text-sm ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>
-                Page {currentPage + 1} of {totalPages}
-              </span>
+                            <span className={`text-sm font-medium ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>
+                                Page {currentPage + 1} of {totalPages}
+                            </span>
                             <button
                                 onClick={() => setCurrentPage(prev => Math.min(totalPages - 1, prev + 1))}
                                 disabled={currentPage >= totalPages - 1}
@@ -714,7 +638,7 @@ export default function AuditLogs() {
                                     currentPage >= totalPages - 1
                                         ? theme === 'light' ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-gray-800 text-gray-600 cursor-not-allowed'
                                         : theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
-                                } transition-all`}
+                                } transition-all font-semibold`}
                             >
                                 <span>Next</span>
                                 <ChevronRight size={18} />
@@ -724,15 +648,7 @@ export default function AuditLogs() {
                 </div>
             </main>
 
-            <footer className={`relative z-10 ${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border-t border-${theme === 'light' ? 'black/10' : 'white/10'} py-8 mt-16`}>
-                <div className="container mx-auto px-6 sm:px-10 text-center">
-                    <div className={`text-sm ${theme === 'light' ? 'text-black/50' : 'text-white/50'}`}>
-                        © {new Date().getFullYear()} Code Review Hub. All rights reserved.
-                    </div>
-                </div>
-            </footer>
-
-            {/* Custom Animations */}
+            {/* Global Styles */}
             <style jsx global>{`
                 @keyframes gradient-x {
                     0%, 100% { background-position: 0% 50%; }

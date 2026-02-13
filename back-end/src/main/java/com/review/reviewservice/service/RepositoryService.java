@@ -67,6 +67,13 @@ public class RepositoryService {
                 .orElseThrow(() -> new IllegalArgumentException(StringConstants.REPOSITORY_NOT_FOUND+fullName));
     }
 
+    public RepositoryEntity getRepositoryEntityById(Long repoId, String username) {
+        User user = getUserByUsername(username);
+        return repositoryRepository.findById(repoId)
+                .filter(r -> r.getUser().equals(user))
+                .orElseThrow(() -> new IllegalArgumentException(StringConstants.REPOSITORY_NOT_FOUND + repoId));
+    }
+
     @Transactional
     public RepositoryDto updateConfig(Long repoId, String username, RepositoryConfigDto configDto) {
         User user = getUserByUsername(username);

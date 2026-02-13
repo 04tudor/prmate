@@ -1,5 +1,7 @@
+const BASE_URL = process.env.REACT_APP_BACKEND_URL;
+
 export async function sendChat(ai, model, history) {
-  const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/chat`, {
+  const res = await fetch(`${BASE_URL}/chat`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -16,7 +18,7 @@ export async function sendChat(ai, model, history) {
 }
 
 export async function getUserApiKeys() {
-  const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/settings/api-keys`, {
+  const res = await fetch(`${BASE_URL}/settings/api-keys`, {
     method: 'GET',
     credentials: 'include',
     headers: {
@@ -34,7 +36,7 @@ export async function getUserApiKeys() {
 
 
 export async function saveApiKey(provider, apiKey) {
-  const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/settings/api-keys`, {
+  const res = await fetch(`${BASE_URL}/settings/api-keys`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -53,7 +55,7 @@ export async function saveApiKey(provider, apiKey) {
 
 
 export async function deleteApiKey(provider) {
-  const res = await fetch(`${process.env.REACT_APP_BACKEND_URL}/settings/api-keys/${provider}`, {
+  const res = await fetch(`${BASE_URL}/settings/api-keys/${provider}`, {
     method: 'DELETE',
     credentials: 'include'
   });

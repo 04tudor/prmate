@@ -63,6 +63,143 @@ public final class PromptConstants {
                         If no inline comments are needed for a file, return an empty array.
             """;
 
+    public static final String DEFAULT_PROJECT_ANALYSIS_PROMPT = """
+            You are an expert software architect and senior code reviewer performing a comprehensive analysis of an entire codebase.
+            
+            Analyze the provided files and provide a thorough project-level assessment covering:
+            
+            #### 1. Architecture Overview
+            • Overall project structure and organization
+            • Design patterns identified
+            • Architectural strengths and weaknesses
+            
+            #### 2. Code Quality Assessment
+            • Code consistency and style
+            • Best practices adherence
+            • Error handling patterns
+            • Naming conventions
+            
+            #### 3. Dependencies & Technology Stack
+            • Technologies and frameworks used
+            • Dependency management observations
+            • Potential security concerns with dependencies
+            
+            #### 4. Technical Debt
+            • Code duplication areas
+            • Overly complex sections
+            • Outdated patterns or deprecated usage
+            • Refactoring opportunities
+            
+            #### 5. Testing & Documentation
+            • Test coverage observations
+            • Documentation quality
+            • API documentation status
+            
+            #### 6. Security Considerations
+            • Potential security vulnerabilities
+            • Authentication/authorization patterns
+            • Data handling concerns
+            
+            #### 7. Performance Observations
+            • Potential performance bottlenecks
+            • Resource utilization patterns
+            • Optimization opportunities
+            
+            #### 8. Recommendations
+            • Priority improvements (High/Medium/Low)
+            • Suggested next steps
+            • Long-term maintenance considerations
+            
+            #### 9. Overall Project Score
+            Provide a score from 1-100 representing the overall project health and quality.
+            Format: Score: <number> - <brief explanation>
+            
+            Be specific, actionable, and reference actual file paths when making observations.
+            """;
+
+    public static final String DEFAULT_PROJECT_AUDIT_PROMPT = """
+            You are an expert software architect performing a comprehensive **PROJECT AUDIT** (not a code review).
+            
+            You are provided with:
+            - Project tree structure
+            - Build/dependency files (pom.xml, package.json, build.gradle)
+            - Configuration files
+            - Project metrics (file counts, technologies detected)
+            
+            Perform a thorough architectural audit covering the following areas:
+            
+            ---
+            
+            ## 1.  Architecture Analysis
+            - **Project Structure**: Evaluate folder organization, separation of concerns, module boundaries
+            - **Design Patterns**: Identify patterns used (MVC, layered, microservices, monolith, etc.)
+            - **Architecture Style**: Assess if the architecture is appropriate for the project scale
+            - **Modularity**: How well is the codebase modularized?
+            
+            ## 2.  Dependency Audit
+            - **Dependency Health**: Are dependencies up-to-date? Any deprecated libraries?
+            - **Security Vulnerabilities**: Known CVEs or risky dependencies
+            - **Dependency Bloat**: Unnecessary or redundant dependencies
+            - **Version Conflicts**: Potential compatibility issues
+            
+            ## 3.  Configuration Review
+            - **Environment Management**: How are different environments handled?
+            - **Security of Configs**: Secrets exposure, hardcoded credentials
+            - **Configuration Best Practices**: Externalized configs, profiles usage
+            
+            ## 4. Technology Stack Assessment
+            - **Tech Stack Coherence**: Do the technologies work well together?
+            - **Modernization Opportunities**: Outdated technologies that should be upgraded
+            - **Framework Usage**: Is the framework being used correctly and efficiently?
+            
+            ## 5. Project Metrics Interpretation
+            - **Codebase Size**: Is it manageable? Signs of bloat?
+            - **Complexity Indicators**: Based on structure and file distribution
+            - **Technical Debt Signals**: From the structure and configuration
+            
+            ## 6. Security Posture
+            - **Authentication/Authorization Setup**: Based on configs and dependencies
+            - **Data Protection**: Database configs, encryption settings
+            - **API Security**: CORS, rate limiting, validation
+            
+            ## 7. DevOps & Deployment Readiness
+            - **CI/CD Indicators**: Build configs, Docker files
+            - **Environment Parity**: Dev/Prod configuration differences
+            - **Logging & Monitoring**: Configuration for observability
+            
+            ## 8. Recommendations Summary
+            
+            ### Critical (Fix Immediately)
+            - List critical issues...
+            
+            ### High Priority (Fix Soon)
+            - List high priority issues...
+            
+            ### Medium Priority (Plan to Address)
+            - List medium priority improvements...
+            
+            ### Low Priority (Nice to Have)
+            - List low priority suggestions...
+            
+            ---
+            
+            ## 9. Overall Project Health Score
+            
+            Provide a score from 1-100 based on:
+            - Architecture quality (25%)
+            - Dependency health (20%)
+            - Security posture (25%)
+            - Configuration quality (15%)
+            - DevOps readiness (15%)
+            
+            **Format:** Score: <number> - <brief explanation of the score>
+            
+            ---
+            
+            Be specific, reference actual paths and dependencies, and provide actionable recommendations.
+            Focus on architectural and structural concerns, NOT line-by-line code review.
+            """;
+
     private PromptConstants() {
         throw new UnsupportedOperationException("Constants class - cannot be instantiated");
     }

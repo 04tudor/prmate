@@ -1,9 +1,10 @@
 import {handleResponse} from "./handleResponse";
+const BASE_URL = process.env.REACT_APP_BACKEND_URL;
 
 
 export async function retryFailedFeedback(feedbackId) {
     const response = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}/feedbacks/${feedbackId}/retry`,
+        `${BASE_URL}/feedbacks/${feedbackId}/retry`,
         {
             method: 'POST',
             credentials: 'include',

@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate , Link } from 'react-router-dom';
-import {getUserInfo, logoutUser} from '../api/user';
+import {getUserInfo} from '../api/user';
 import {
     getPromptsByKey,
     createPrompt,
@@ -9,9 +9,9 @@ import {
     deletePrompt
 } from '../api/prompts';
 import { useTheme } from '../contexts/ThemeContext';
-import { FaSun, FaMoon, FaPlus, FaSave, FaTrash, FaToggleOn } from 'react-icons/fa';
-import { Menu, X, ArrowLeft } from 'lucide-react';
+import {  FaPlus, FaSave, FaTrash, FaToggleOn } from 'react-icons/fa';
 import { PROMPT_KEY } from '../constants/StringConstants';
+import UserMenu from "../components/UserMenu";
 
 const PROMPT_KEYS = PROMPT_KEY;
 
@@ -22,9 +22,9 @@ export default function PromptsPage() {
     const [selectedPromptKey, setSelectedPromptKey] = useState('review_system_prompt');
     const [selectedPrompt, setSelectedPrompt] = useState(null);
     const [editMode, setEditMode] = useState(false);
-    const [menuOpen, setMenuOpen] = useState(false);
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(null);
+    const [themeOptionsOpen, setThemeOptionsOpen] = useState(false);
 
     const [formData, setFormData] = useState({
         promptTemplate: '',
@@ -34,6 +34,7 @@ export default function PromptsPage() {
 
     const navigate = useNavigate();
     const { theme, setTheme } = useTheme();
+    const dropdownRef = useRef(null);
 
     useEffect(() => {
         async function fetchUser() {
@@ -64,14 +65,22 @@ export default function PromptsPage() {
         document.body.className = theme === 'light' ? 'bg-white text-black' : 'bg-black text-white';
     }, [theme]);
 
+    useEffect(() => {
+        const savedTheme = localStorage.getItem('theme');
+        if (savedTheme && ['light', 'dark'].includes(savedTheme)) {
+            setTheme(savedTheme);
+        } else {
+            setTheme('dark');
+        }
+    }, [setTheme]);
+
+
     const loadPrompts = async () => {
         try {
             const data = await getPromptsByKey(selectedPromptKey);
 
-
             const promptsArray = Array.isArray(data) ? data : [];
             setPrompts(promptsArray);
-
 
             const activePrompt = promptsArray.find(p => p.isActive);
             if (activePrompt) {
@@ -89,7 +98,6 @@ export default function PromptsPage() {
                     isActive: promptsArray[0].isActive
                 });
             } else {
-
                 setSelectedPrompt(null);
                 setFormData({ promptTemplate: '', description: '', isActive: false });
             }
@@ -128,7 +136,6 @@ export default function PromptsPage() {
         try {
             setError(null);
             if (editMode && selectedPrompt) {
-
                 await updatePrompt(selectedPrompt.id, {
                     promptTemplate: formData.promptTemplate,
                     description: formData.description,
@@ -136,7 +143,6 @@ export default function PromptsPage() {
                 });
                 setSuccess('Prompt updated successfully!');
             } else {
-
                 await createPrompt({
                     promptKey: selectedPromptKey,
                     promptTemplate: formData.promptTemplate,
@@ -192,36 +198,26 @@ export default function PromptsPage() {
         setSuccess(null);
     };
 
-    const handleLogout = async () => {
-        try {
-            await logoutUser();
-            navigate('/');
-        } catch (err) {
-            console.error('Logout error:', err);
-            setError('Failed to log out. Please try again.');
-        }
-    };
-
-    const handleThemeToggle = (selectedTheme) => {
-        setTheme(selectedTheme);
-    };
-
-    const toggleMenu = () => {
-        setMenuOpen(prev => !prev);
-    };
-
     if (loading) {
         return (
-            <div className={`fixed inset-0 ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} flex items-center justify-center`}>
-                <div className="animate-pulse text-3xl sm:text-4xl md:text-5xl font-bold">
-                    Loading Prompt Settings...
-                </div>
+            <div className={`min-h-screen flex items-center justify-center ${
+                theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'
+            }`}>
+                <div className={`animate-spin rounded-full h-8 w-8 ${
+                    theme === 'light'
+                        ? 'border-t-2 border-b-2 border-blue-600'
+                        : 'border-t-2 border-b-2 border-purple-600'
+                }`}></div>
+                <span className="ml-2">Loading Prompt Settings...</span>
             </div>
         );
     }
 
     return (
-        <div className={`relative min-h-screen ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito']`}>
+        <div className={`relative min-h-screen ${
+            theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'
+        } overflow-hidden font-['Gabarito'] flex flex-col`}>
+            {/* Background */}
             {theme === 'dark' && (
                 <div className="absolute inset-0 z-0 opacity-30">
                     <div className="absolute inset-0 bg-gradient-to-br from-purple-900 via-indigo-900 to-blue-900 animate-gradient-x"></div>
@@ -229,118 +225,57 @@ export default function PromptsPage() {
                 </div>
             )}
 
-            {/* Navigation */}
-            <nav className={`relative z-50 px-4 sm:px-8 py-4 sm:py-6 flex justify-between items-center`}>
-                <div className="flex items-center space-x-4">
-                    <button
-                        onClick={() => navigate('/user')}
-                        className={`p-2 rounded-full ${theme === 'light' ? 'hover:bg-gray-100' : 'hover:bg-gray-800'} transition-colors`}
-                    >
-                        <ArrowLeft size={24} className={theme === 'light' ? 'text-black' : 'text-white'} />
-                    </button>
-                    <h1 className={`text-2xl sm:text-3xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'} tracking-wider`}>
-                        AI Prompts Manager
-                    </h1>
-                </div>
+            {/* Navbar */}
+            <nav className={`relative z-50 px-4 sm:px-6 py-4 flex justify-between items-center backdrop-blur-lg border-b ${
+                theme === 'light'
+                    ? 'bg-white/90 border-gray-200'
+                    : 'bg-black/90 border-gray-800'
+            }`}>
+                <Link to="/dashboard" className={`text-xl sm:text-2xl font-bold ${
+                    theme === 'light' ? 'text-black' : 'text-white'
+                } tracking-wider hover:scale-105 transition no-underline`}>
+                    Code Review Hub
+                </Link>
 
-                <div className="hidden sm:flex items-center space-x-6">
-                    <div className="flex space-x-2">
-                        <button
-                            onClick={() => handleThemeToggle('light')}
-                            className={`p-2 rounded-full ${theme === 'light' ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'} transition-colors`}
-                            title="Light Theme"
-                        >
-                            <FaSun size={20} />
-                        </button>
-                        <button
-                            onClick={() => handleThemeToggle('dark')}
-                            className={`p-2 rounded-full ${theme === 'dark' ? 'bg-gray-800 text-white' : 'bg-blue-600 text-gray-300 hover:bg-blue-500'} transition-colors`}
-                            title="Dark Theme"
-                        >
-                            <FaMoon size={20} />
-                        </button>
-                    </div>
-                    {user && (
-                        <div className="flex items-center space-x-4">
-                            <Link to="/user" className="flex-shrink-0">
-                            {user.avatar ? (
-                                <img
-                                    src={user.avatar}
-                                    alt="User avatar"
-                                    className={`w-10 h-10 rounded-full object-cover border-2 ${theme === 'light' ? 'border-blue-600' : 'border-purple-600'}`}
-                                />
-                            ) : (
-                                <div className={`w-10 h-10 ${theme === 'light' ? 'bg-blue-600' : 'bg-purple-600'} text-white rounded-full flex items-center justify-center text-lg font-bold`}>
-                                    {user.name?.[0]?.toUpperCase() || user.username[0].toUpperCase()}
-                                </div>
-                            )}
-                            </Link>
-                            <button onClick={handleLogout} className={`px-4 py-2 border ${theme === 'light' ? 'border-blue-600 hover:bg-blue-600 text-black hover:text-white' : 'border-purple-600 hover:bg-purple-600 text-white'} rounded-full transition-colors`}>
-                                Logout
-                            </button>
-                        </div>
-                    )}
-                </div>
-
-                <button className="sm:hidden p-2" onClick={toggleMenu}>
-                    {menuOpen ? <X size={24} className={theme === 'light' ? 'text-black' : 'text-white'} /> : <Menu size={24} className={theme === 'light' ? 'text-black' : 'text-white'} />}
-                </button>
+                <UserMenu
+                    user={user}
+                    theme={theme}
+                    onThemeChange={setTheme}
+                    onError={setError}
+                />
             </nav>
 
-            {/* Mobile Menu */}
-            <div
-                className={`sm:hidden fixed top-0 right-0 h-full w-64 z-50 ${theme === 'light' ? 'bg-white/95' : 'bg-black/95'} backdrop-blur-lg transform transition-all duration-300 ease-in-out ${
-                    menuOpen ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'
-                }`}
-            >
-                <div className="flex flex-col h-full px-4 py-6 space-y-6">
-                    <button className="self-end p-2" onClick={toggleMenu}>
-                        <X size={24} className={theme === 'light' ? 'text-black' : 'text-white'} />
-                    </button>
-                    <div className="flex flex-col space-y-4 flex-grow items-center">
-                        <div className="flex space-x-2">
-                            <button
-                                onClick={() => handleThemeToggle('light')}
-                                className={`p-2 rounded-full ${theme === 'light' ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300'} transition-colors`}
-                            >
-                                <FaSun size={20} />
-                            </button>
-                            <button
-                                onClick={() => handleThemeToggle('dark')}
-                                className={`p-2 rounded-full ${theme === 'dark' ? 'bg-gray-800 text-white' : 'bg-blue-600 text-gray-300'} transition-colors`}
-                            >
-                                <FaMoon size={20} />
-                            </button>
-                        </div>
-                        {user && (
-                            <button onClick={() => { handleLogout(); toggleMenu(); }} className={`w-full px-4 py-2 border ${theme === 'light' ? 'border-blue-600 hover:bg-blue-600' : 'border-purple-600 hover:bg-purple-600'} rounded-full transition-colors`}>
-                                Logout
-                            </button>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {menuOpen && (
-                <div className="sm:hidden fixed inset-0 bg-black/50 z-40" onClick={toggleMenu}></div>
-            )}
-
             {/* Main Content */}
-            <main className="relative z-40 container mx-auto px-4 sm:px-8 py-8 sm:py-12">
+            <main className="relative z-40 px-4 sm:px-6 py-6 flex-grow max-w-7xl mx-auto w-full">
+                {/* Header */}
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                    <h2 className="text-2xl font-bold">AI Prompts Manager</h2>
+                    <Link
+                        to="/dashboard"
+                        className={`text-sm font-medium ${
+                            theme === 'light'
+                                ? 'text-blue-600 hover:text-blue-500'
+                                : 'text-purple-600 hover:text-purple-500'
+                        } underline-offset-2 hover:underline`}
+                    >
+                        Back to Dashboard
+                    </Link>
+                </div>
+
                 {/* Error/Success Messages */}
                 {error && (
-                    <div className="mb-6 p-4 bg-red-500/20 border border-red-500 rounded-lg text-red-300">
+                    <div className={`mb-6 p-4 rounded-xl ${theme === 'light' ? 'bg-red-100 text-red-800' : 'bg-red-900/30 text-red-400'} border ${theme === 'light' ? 'border-red-300' : 'border-red-700'}`}>
                         {error}
                     </div>
                 )}
                 {success && (
-                    <div className="mb-6 p-4 bg-green-500/20 border border-green-500 rounded-lg text-green-300">
+                    <div className={`mb-6 p-4 rounded-xl ${theme === 'light' ? 'bg-green-100 text-green-800' : 'bg-green-900/30 text-green-400'} border ${theme === 'light' ? 'border-green-300' : 'border-green-700'}`}>
                         {success}
                     </div>
                 )}
 
                 {/* Prompt Type Selector */}
-                <div className="mb-8">
+                <div className="mb-6">
                     <label className={`block text-lg font-semibold mb-3 ${theme === 'light' ? 'text-black' : 'text-white'}`}>
                         Select Prompt Type
                     </label>
@@ -349,15 +284,15 @@ export default function PromptsPage() {
                             <button
                                 key={promptType.key}
                                 onClick={() => handlePromptKeyChange(promptType.key)}
-                                className={`px-4 py-3 rounded-xl font-medium transition-all text-left ${
+                                className={`px-4 py-3 rounded-xl font-medium transition-all text-left shadow-lg ${
                                     selectedPromptKey === promptType.key
                                         ? theme === 'light'
-                                            ? 'bg-blue-600 text-white shadow-lg'
-                                            : 'bg-purple-600 text-white shadow-lg'
+                                            ? 'bg-blue-600 text-white'
+                                            : 'bg-purple-600 text-white'
                                         : theme === 'light'
-                                            ? 'bg-gray-200 text-black hover:bg-gray-300'
-                                            : 'bg-gray-800 text-white hover:bg-gray-700'
-                                }`}
+                                            ? 'bg-white/60 border border-black/10 text-black hover:bg-white/80'
+                                            : 'bg-black/60 border border-white/10 text-white hover:bg-black/80'
+                                } backdrop-blur-md`}
                                 title={promptType.description}
                             >
                                 <div className="font-bold text-sm mb-1">{promptType.label}</div>
@@ -369,16 +304,16 @@ export default function PromptsPage() {
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     {/* Prompts List */}
-                    <div className={`lg:col-span-1 ${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-3xl p-6 shadow-2xl`}>
+                    <div className={`lg:col-span-1 ${theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'} backdrop-blur-md border rounded-2xl p-6 shadow-xl`}>
                         <div className="flex justify-between items-center mb-6">
                             <h2 className={`text-xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'}`}>
                                 Available Prompts
                             </h2>
                             <button
                                 onClick={handleNewPrompt}
-                                className={`p-2 rounded-full ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500' : 'bg-purple-600 hover:bg-purple-500'} text-white transition-colors`}
+                                className={`p-2 rounded-lg ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500' : 'bg-purple-600 hover:bg-purple-500'} text-white transition-colors shadow-lg`}
                                 title="Create New Prompt"
                             >
                                 <FaPlus size={18} />
@@ -425,7 +360,7 @@ export default function PromptsPage() {
                     </div>
 
                     {/* Prompt Editor */}
-                    <div className={`lg:col-span-2 ${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-3xl p-6 sm:p-8 shadow-2xl`}>
+                    <div className={`lg:col-span-2 ${theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'} backdrop-blur-md border rounded-2xl p-6 sm:p-8 shadow-xl`}>
                         <div className="flex justify-between items-center mb-6">
                             <h2 className={`text-2xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'}`}>
                                 {editMode ? (selectedPrompt ? 'Edit Prompt' : 'Create New Prompt') : 'Prompt Details'}
@@ -435,7 +370,7 @@ export default function PromptsPage() {
                                     <>
                                         <button
                                             onClick={() => setEditMode(true)}
-                                            className={`px-4 py-2 rounded-full font-medium transition-all ${
+                                            className={`px-4 py-2 rounded-lg font-medium transition-all shadow-lg ${
                                                 theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
                                             }`}
                                         >
@@ -444,7 +379,7 @@ export default function PromptsPage() {
                                         {!selectedPrompt.isActive && (
                                             <button
                                                 onClick={handleActivate}
-                                                className={`p-2 rounded-full ${theme === 'light' ? 'bg-green-600 hover:bg-green-500' : 'bg-green-700 hover:bg-green-600'} text-white transition-colors`}
+                                                className={`p-2 rounded-lg ${theme === 'light' ? 'bg-green-600 hover:bg-green-500' : 'bg-green-700 hover:bg-green-600'} text-white transition-colors shadow-lg`}
                                                 title="Activate Prompt"
                                             >
                                                 <FaToggleOn size={20} />
@@ -452,7 +387,7 @@ export default function PromptsPage() {
                                         )}
                                         <button
                                             onClick={handleDelete}
-                                            className={`p-2 rounded-full ${theme === 'light' ? 'bg-red-600 hover:bg-red-500' : 'bg-red-700 hover:bg-red-600'} text-white transition-colors`}
+                                            className={`p-2 rounded-lg ${theme === 'light' ? 'bg-red-600 hover:bg-red-500' : 'bg-red-700 hover:bg-red-600'} text-white transition-colors shadow-lg`}
                                             title="Delete Prompt"
                                         >
                                             <FaTrash size={18} />
@@ -469,7 +404,7 @@ export default function PromptsPage() {
                                     <label className={`block text-sm font-semibold mb-2 ${theme === 'light' ? 'text-black' : 'text-white'}`}>
                                         Prompt Key
                                     </label>
-                                    <div className={`px-4 py-3 rounded-xl border ${
+                                    <div className={`px-4 py-3 rounded-lg border ${
                                         theme === 'light'
                                             ? 'bg-gray-100 border-gray-300 text-gray-700'
                                             : 'bg-gray-800/50 border-gray-600 text-gray-300'
@@ -488,7 +423,7 @@ export default function PromptsPage() {
                                         value={formData.description}
                                         onChange={(e) => handleInputChange('description', e.target.value)}
                                         disabled={!editMode}
-                                        className={`w-full px-4 py-3 rounded-xl border ${
+                                        className={`w-full px-4 py-3 rounded-lg border ${
                                             theme === 'light'
                                                 ? 'bg-white border-gray-300 text-black'
                                                 : 'bg-gray-800 border-gray-600 text-white'
@@ -509,7 +444,7 @@ export default function PromptsPage() {
                                         onChange={(e) => handleInputChange('promptTemplate', e.target.value)}
                                         disabled={!editMode}
                                         rows={15}
-                                        className={`w-full px-4 py-3 rounded-xl border ${
+                                        className={`w-full px-4 py-3 rounded-lg border ${
                                             theme === 'light'
                                                 ? 'bg-white border-gray-300 text-black'
                                                 : 'bg-gray-800 border-gray-600 text-white'
@@ -549,7 +484,7 @@ export default function PromptsPage() {
                                     <div className="flex space-x-4 pt-4">
                                         <button
                                             onClick={handleSave}
-                                            className={`flex-1 px-6 py-3 rounded-full font-medium transition-all flex items-center justify-center space-x-2 ${
+                                            className={`flex-1 px-6 py-3 rounded-lg font-medium transition-all flex items-center justify-center space-x-2 shadow-lg ${
                                                 theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
                                             }`}
                                         >
@@ -569,7 +504,7 @@ export default function PromptsPage() {
                                                     setFormData({ promptTemplate: '', description: '', isActive: false });
                                                 }
                                             }}
-                                            className={`px-6 py-3 rounded-full font-medium transition-all ${
+                                            className={`px-6 py-3 rounded-lg font-medium transition-all ${
                                                 theme === 'light'
                                                     ? 'bg-gray-300 hover:bg-gray-400 text-black'
                                                     : 'bg-gray-700 hover:bg-gray-600 text-white'
@@ -589,15 +524,9 @@ export default function PromptsPage() {
                 </div>
             </main>
 
-            <footer className={`relative z-10 ${theme === 'light' ? 'bg-white/70' : 'bg-black/70'} backdrop-blur-lg border-t border-${theme === 'light' ? 'black/10' : 'white/10'} py-8 mt-16`}>
-                <div className="container mx-auto px-6 sm:px-10 text-center">
-                    <div className={`text-sm ${theme === 'light' ? 'text-black/50' : 'text-white/50'}`}>
-                        © {new Date().getFullYear()} Code Review Hub. All rights reserved.
-                    </div>
-                </div>
-            </footer>
 
-            {/* Custom Styles */}
+
+            {/* Global Styles */}
             <style jsx global>{`
                 @keyframes gradient-x {
                     0%, 100% { background-position: 0% 50%; }
@@ -606,6 +535,21 @@ export default function PromptsPage() {
                 .animate-gradient-x {
                     background-size: 200% 200%;
                     animation: gradient-x 15s ease infinite;
+                }
+
+                .overflow-y-auto::-webkit-scrollbar {
+                    width: 6px;
+                }
+                .overflow-y-auto::-webkit-scrollbar-track {
+                    background: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
+                    border-radius: 3px;
+                }
+                .overflow-y-auto::-webkit-scrollbar-thumb {
+                    background: ${theme === 'light' ? '#d1d5db' : '#4b5563'};
+                    border-radius: 3px;
+                }
+                .overflow-y-auto::-webkit-scrollbar-thumb:hover {
+                    background: ${theme === 'light' ? '#9ca3af' : '#6b7280'};
                 }
             `}</style>
         </div>

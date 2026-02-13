@@ -18,6 +18,7 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -30,6 +31,7 @@ public class CustomOAuth2UserService
     private final RoleRepository roleRepository;
     private final EmailFetcherService emailFetcherService;
     private final AiModelRepository aiModelRepository;
+
 
     public CustomOAuth2UserService(
             UserRepository userRepository,
@@ -98,9 +100,9 @@ public class CustomOAuth2UserService
         String name = oauthUser.getAttribute("display_name");
         String avatarUrl = extractAvatarUrl(oauthUser);
 
-        Role defaultRole = roleRepository.findByName("ROLE_ADMIN")
+        Role defaultRole = roleRepository.findByName("ROLE_USER")
                 .orElseThrow(() ->
-                        new IllegalStateException("ROLE_ADMIN not found"));
+                        new IllegalStateException("ROLE_USER not found"));
 
         AiModel defaultAiModel = aiModelRepository.findById(6L)
                 .orElseThrow(() ->

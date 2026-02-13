@@ -92,6 +92,6 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             return frontendUrl + savedPath;
         }
 
-        return frontendUrl + "/user";
+        return frontendUrl + "/dashboard";
     }
 }

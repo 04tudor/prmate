@@ -5,7 +5,6 @@ import com.review.reviewservice.constants.PromptConstants;
 import com.review.reviewservice.dto.bitbucket.FileData;
 import com.review.reviewservice.dto.ai.MessageDto;
 import com.review.reviewservice.dto.bitbucket.ReviewResult;
-import com.review.reviewservice.model.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
@@ -21,7 +20,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CodeReviewService {
 
-    private final AiClient aiClient;
+    private final AiClientService aiClientService;
     private final ReviewResponseService reviewResponseService;
     private final AiPromptService promptService;
     public String chat(String aiName, String model, List<MessageDto> history) {
@@ -39,7 +38,7 @@ public class CodeReviewService {
 
         String systemPrompt = String.format(promptTemplate, username);
         try {
-            return aiClient.callChat(username,aiName, model, systemPrompt, history);
+            return aiClientService.callChat(username,aiName, model, systemPrompt, history);
         } catch (Exception e) {
             log.error("Chat error with {}: {}", aiName, e.getMessage(), e);
             return "Error during " + aiName + " chat: " + e.getMessage();
@@ -66,7 +65,7 @@ public class CodeReviewService {
 
             log.info("Starting code review for {} files with {} aspects", files.size(), aspects.size());
 
-            String rawResponse = aiClient.callReview(username,aiName, model, systemPrompt, fileMessages);
+            String rawResponse = aiClientService.callReview(username,aiName, model, systemPrompt, fileMessages);
 
             int[] usage = reviewResponseService.extractUsage(rawResponse, aiName);
             int inputTokens = usage[0];

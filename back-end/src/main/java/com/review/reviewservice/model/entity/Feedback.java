@@ -1,6 +1,7 @@
 package com.review.reviewservice.model.entity;
 
 import com.review.reviewservice.dto.FeedbackStatus;
+import com.review.reviewservice.dto.FeedbackType;
 import jakarta.persistence.*;
 import lombok.Data;
 
@@ -56,6 +57,10 @@ public class Feedback {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private FeedbackStatus status = FeedbackStatus.PROCESSING;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "feedback_type", nullable = false, length = 20)
+    private FeedbackType feedbackType = FeedbackType.PR_REVIEW;
 
     @PrePersist
     public void prePersist() {

@@ -1,6 +1,7 @@
 package com.review.reviewservice.constants;
 
 
+import java.util.List;
 import java.util.Set;
 
 public final class ReviewConstants {
@@ -8,9 +9,25 @@ public final class ReviewConstants {
     private ReviewConstants() {
     }
 
-    public static final int MAX_FILES_FOR_REVIEW = 20;
+    public static final int MAX_FILES_FOR_REVIEW = 50;
+
+    public static final int MAX_FILES_FOR_PROJECT_ANALYSIS = 200;
 
     public static final long MAX_FILE_SIZE_BYTES = 100_000L;
+
+    public static final List<String> CONFIG_PATTERNS = List.of(
+            "application.yml", "application.yaml", "application.properties",
+            "application-prod.yml", "application-dev.yml",
+            ".env", ".env.example",
+            "docker-compose.yml", "docker-compose.yaml",
+            "Dockerfile",
+            "nginx.conf",
+            "tsconfig.json", "vite.config", "webpack.config",
+            "tailwind.config", "postcss.config",
+            ".eslintrc", ".prettierrc",
+            "logback.xml", "logback-spring.xml",
+            "liquibase.properties"
+    );
 
     public static final Set<String> RELEVANT_CODE_EXTENSIONS = Set.of(
             ".java", ".kt", ".kts",

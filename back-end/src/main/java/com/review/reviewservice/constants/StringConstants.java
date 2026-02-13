@@ -27,6 +27,7 @@ public final class StringConstants {
     public static final String FEEDBACK_NOT_FOUND = "Feedback not found: ";
     public static final String USER_NOT_FOUND = "User not found: ";
     public static final String AI_MODEL_NOT_FOUND = "AiModel not found: ";
+    public static final String NO_USERS_FOUND = "No Users Found: ";
 
     public static final String EMAILS_URL = "https://api.bitbucket.org/2.0/user/emails";
 
