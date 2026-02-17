@@ -1,18 +1,16 @@
 package com.review.reviewservice.controller;
 
-import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.FeedbackDto;
 import com.review.reviewservice.model.repository.FeedbackRepository;
-import com.review.reviewservice.service.FeedbackRetryService;
+import com.review.reviewservice.service.review.FeedbackRetryService;
 import com.review.reviewservice.service.FeedbackService;
+import com.review.reviewservice.util.AuthenticationHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -26,6 +24,7 @@ public class FeedbackController {
     private final FeedbackService feedbackService;
     private final FeedbackRetryService feedbackRetryService;
     private final FeedbackRepository feedbackRepository;
+    private final AuthenticationHelper authHelper;
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> getMyFeedbacks(
@@ -37,7 +36,7 @@ public class FeedbackController {
             @RequestParam(required = false) String type,
             @RequestParam(required = false) Long prId) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         Map<String, Object> response = feedbackService.getByUserPaginated(
                 username, page, size, repository, author, type, prId);
         return ResponseEntity.ok(response);
@@ -47,7 +46,7 @@ public class FeedbackController {
     public ResponseEntity<Map<String, Object>> getFeedbacksMetadata(
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         Map<String, Object> metadata = feedbackService.getFeedbacksMetadata(username);
         return ResponseEntity.ok(metadata);
     }
@@ -56,7 +55,7 @@ public class FeedbackController {
     public ResponseEntity<List<String>> getMyFeedbackRepositories(
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         List<String> repos = feedbackRepository.findDistinctRepoFullNamesByReviewedByUsername(username);
         return ResponseEntity.ok(repos);
     }
@@ -66,7 +65,7 @@ public class FeedbackController {
             @PathVariable String repoFullName,
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         List<FeedbackDto> feedbacks = feedbackService.getByRepositoryAndPrAuthor(repoFullName, username);
         return ResponseEntity.ok(feedbacks);
     }
@@ -77,7 +76,7 @@ public class FeedbackController {
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
         try {
-            String username = getCurrentUsername(oauthUser);
+            String username = authHelper.getCurrentUsername(oauthUser);
             log.info("Retry request received for feedback {} by user {}", feedbackId, username);
 
             feedbackRetryService.retryFailedFeedback(feedbackId, username);
@@ -93,16 +92,5 @@ public class FeedbackController {
             log.error("Unexpected error during retry for feedback {}: {}", feedbackId, e.getMessage(), e);
             return ResponseEntity.internalServerError().body(Map.of("error", "Internal server error"));
         }
-    }
-
-    private String getCurrentUsername(OAuth2User oauthUser) {
-        if (oauthUser == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No authenticated user");
-        }
-        String username = oauthUser.getAttribute(StringConstants.USERNAME_KEY);
-        if (username == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The attribute 'username' is missing.");
-        }
-        return username;
     }
 }

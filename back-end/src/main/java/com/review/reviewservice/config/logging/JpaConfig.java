@@ -1,4 +1,4 @@
-package com.review.reviewservice.config;
+package com.review.reviewservice.config.logging;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;

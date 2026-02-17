@@ -1,17 +1,17 @@
 package com.review.reviewservice.controller;
 
+import com.review.reviewservice.exceptions.CodeReviewServiceException;
 import com.review.reviewservice.model.entity.RepositoryEntity;
-import com.review.reviewservice.service.BitbucketService;
-import com.review.reviewservice.service.ProjectAnalysisService;
+import com.review.reviewservice.service.bitbucket.BitbucketService;
+import com.review.reviewservice.service.review.ProjectAnalysisService;
 import com.review.reviewservice.service.RepositoryService;
+import com.review.reviewservice.util.AuthenticationHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -25,17 +25,7 @@ public class ProjectAnalysisController {
     private final ProjectAnalysisService projectAnalysisService;
     private final BitbucketService bitbucketService;
     private final RepositoryService repositoryService;
-
-    private String getCurrentUsername(OAuth2User oauthUser) {
-        if (oauthUser == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No authenticated user");
-        }
-        String username = oauthUser.getAttribute("username");
-        if (username == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The attribute 'username' is missing.");
-        }
-        return username;
-    }
+    private final AuthenticationHelper authHelper;
 
     @PostMapping("/{repoId}/analyze")
     public ResponseEntity<Map<String, Object>> analyzeProject(
@@ -43,7 +33,7 @@ public class ProjectAnalysisController {
             @RequestParam(required = false) String branch,
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
 
         projectAnalysisService.analyzeProjectAsync(repoId, branch, username);
 
@@ -59,7 +49,7 @@ public class ProjectAnalysisController {
             @PathVariable Long repoId,
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
 
         try {
             RepositoryEntity repository = repositoryService.getRepositoryEntityById(repoId, username);
@@ -71,8 +61,8 @@ public class ProjectAnalysisController {
 
         } catch (Exception e) {
             log.error("Failed to fetch branches for repository {}: {}", repoId, e.getMessage(), e);
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Failed to fetch repository branches: " + e.getMessage());
+            throw new CodeReviewServiceException(
+                    "Failed to fetch repository branches: " + e.getMessage(), e);
         }
     }
 }

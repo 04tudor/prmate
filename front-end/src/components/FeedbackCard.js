@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { FaChevronDown, FaChevronUp, FaRedo } from 'react-icons/fa';
+import { ChevronDown, ChevronUp, RotateCw, GitPullRequest, GitCommitHorizontal, Calendar } from 'lucide-react';
 import { Spinner } from 'react-bootstrap';
 
 
@@ -32,25 +32,29 @@ export function FeedbackCard({
                 <div className="feedback-header-container flex items-center justify-between w-full">
 
                     {/* Desktop title: date on left */}
-                    <span className={`desktop-title font-semibold ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'}`}>
-            Created At {feedback.getFormattedDate()} {feedback.getFormattedTime()}
+                    <span className={`desktop-title font-semibold flex items-center gap-2 ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'}`}>
+            <Calendar size={16} />
+                        {feedback.getFormattedDate()} {feedback.getFormattedTime()}
           </span>
 
                     {/* Mobile title: PR or Push label */}
                     <div className="mobile-title-container flex flex-col items-start">
-            <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'}`}>
+            <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'}`}>
               {feedback.getDisplayTitle()}
             </span>
                     </div>
 
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-2 ${
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-2 flex items-center gap-1 ${
                         isProjectType
                             ? theme === 'light' ? 'bg-green-100 text-green-700' : 'bg-green-900/40 text-green-300'
                             : feedback.isPush()
                                 ? theme === 'light' ? 'bg-orange-100 text-orange-700' : 'bg-orange-900/40 text-orange-300'
                                 : theme === 'light' ? 'bg-blue-100 text-blue-700' : 'bg-blue-900/40 text-blue-300'
                     }`}>
-            {isProjectType ? 'Project' : feedback.isPush() ? 'Push' : 'PR'}
+            {!isProjectType && (
+                feedback.isPush() ? <GitCommitHorizontal size={14} /> : <GitPullRequest size={14} />
+            )}
+                        {isProjectType ? 'Project' : feedback.isPush() ? 'Push' : 'PR'}
           </span>
 
                     {/* Status badge for FAILED */}
@@ -82,7 +86,7 @@ export function FeedbackCard({
                             {isRetrying ? (
                                 <Spinner animation="border" size="sm" />
                             ) : (
-                                <FaRedo />
+                                <RotateCw size={16} />
                             )}
                         </button>
                     )}
@@ -92,7 +96,7 @@ export function FeedbackCard({
                         onClick={() => onToggleCollapse(feedback.id)}
                         className={`p-2 ${theme === 'light' ? 'text-blue-700 hover:text-blue-700' : 'text-purple-600 hover:text-purple-500'}`}
                     >
-                        {isCollapsed ? <FaChevronDown /> : <FaChevronUp />}
+                        {isCollapsed ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
                     </button>
                 </div>
             </div>

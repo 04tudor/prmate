@@ -1,4 +1,4 @@
-package com.review.reviewservice.service;
+package com.review.reviewservice.service.review;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -186,13 +186,102 @@ public class ReviewResponseService {
             return "";
         }
 
-        Pattern pattern = Pattern.compile("```json\\s*[\\s\\S]*?\\s*```", Pattern.DOTALL);
-        String result = pattern.matcher(content).replaceAll("").trim();
+        String result = content;
 
-        result = result.replaceAll("(?i)inline\\s+comments?\\s*:?\\s*$", "").trim();
-        result = result.replaceAll("\\[\\s*\\{[\\s\\S]*?\\}\\s*\\]", "").trim();
+        log.debug("Removing JSON blocks from content of length {}", content.length());
+
+
+        result = result.replaceAll("```json\\s*\\n?[\\s\\S]*?\\n?```", "").trim();
+        result = result.replaceAll("```\\s*\\n?\\s*\\[\\s*\\{[\\s\\S]*?\\}\\s*\\]\\s*\\n?```", "").trim();
+
+        result = removeInlineCommentsJsonArray(result);
+
+        result = result.replaceAll("(?im)^\\s*#+\\s*inline\\s+comments?\\s*:?\\s*$", "").trim();
+        result = result.replaceAll("(?im)^\\s*inline\\s+comments?\\s*:?\\s*$", "").trim();
+        result = result.replaceAll("(?im)^\\s*\\*\\*inline\\s+comments?\\*\\*\\s*:?\\s*$", "").trim();
+
+        result = result.replaceAll("\\n{3,}", "\n\n").trim();
+
+        if (result.contains("\"lineNumber\"") || result.contains("\"path\"")) {
+            log.warn("JSON may still be present in feedback after removal attempt");
+        }
 
         return result;
+    }
+
+
+    private String removeInlineCommentsJsonArray(String content) {
+        if (content == null || content.isEmpty()) {
+            return content;
+        }
+
+        StringBuilder sb = new StringBuilder(content);
+        int removalCount = 0;
+
+        int startIdx = 0;
+        while ((startIdx = findJsonArrayStart(sb.toString(), startIdx)) != -1) {
+            int endIdx = findMatchingBracket(sb.toString(), startIdx);
+            if (endIdx == -1) {
+                log.warn("Found JSON array start at {} but no matching bracket", startIdx);
+                break;
+            }
+
+            String jsonCandidate = sb.substring(startIdx, endIdx + 1);
+
+            if (looksLikeInlineCommentsArray(jsonCandidate)) {
+                log.debug("Removing inline comments JSON array ({} chars) at position {}",
+                        jsonCandidate.length(), startIdx);
+                sb.delete(startIdx, endIdx + 1);
+                removalCount++;
+            } else {
+                startIdx = endIdx + 1;
+            }
+        }
+
+        if (removalCount > 0) {
+            log.info("Removed {} inline comments JSON array(s) from feedback", removalCount);
+        }
+
+        return sb.toString();
+    }
+
+    private int findJsonArrayStart(String content, int fromIndex) {
+        int idx = content.indexOf('[', fromIndex);
+        while (idx != -1) {
+            int closeIdx = findMatchingBracket(content, idx);
+            if (closeIdx != -1) {
+                String arrayContent = content.substring(idx, closeIdx + 1);
+                if (arrayContent.contains("\"path\"") &&
+                    arrayContent.contains("\"lineNumber\"") &&
+                    arrayContent.contains("\"comment\"")) {
+                    return idx;
+                }
+            }
+            idx = content.indexOf('[', idx + 1);
+        }
+        return -1;
+    }
+
+    private int findMatchingBracket(String content, int openBracketIndex) {
+        int depth = 0;
+        for (int i = openBracketIndex; i < content.length(); i++) {
+            char c = content.charAt(i);
+            if (c == '[') {
+                depth++;
+            } else if (c == ']') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private boolean looksLikeInlineCommentsArray(String json) {
+        return json.contains("\"path\"")
+            && json.contains("\"lineNumber\"")
+            && json.contains("\"comment\"");
     }
 
     private List<InlineComment> validateInlineComments(List<InlineComment> comments, List<FileData> files) {
@@ -200,11 +289,11 @@ public class ReviewResponseService {
             return List.of();
         }
 
-        Map<String, Integer> lineCounts = files.stream()
+        Map<String, FileData> fileMap = files.stream()
                 .filter(f -> f.getPath() != null && f.getContent() != null)
                 .collect(Collectors.toMap(
                         f -> normalizePath(f.getPath()),
-                        f -> f.getContent().split("\n").length,
+                        f -> f,
                         (a, b) -> a
                 ));
 
@@ -212,16 +301,109 @@ public class ReviewResponseService {
 
         for (InlineComment c : comments) {
             String normPath = normalizePath(c.path());
-            Integer maxLine = lineCounts.get(normPath);
+            FileData file = fileMap.get(normPath);
 
-            if (maxLine == null || c.lineNumber() < 1 || c.lineNumber() > maxLine) {
+            if (file == null) {
+                log.warn("Inline comment skipped - file not found: {}", normPath);
                 continue;
             }
 
-            valid.add(c);
+            String[] lines = file.getContent().split("\n", -1);
+            int maxLine = lines.length;
+            int originalLine = c.lineNumber();
+
+            if (originalLine < 1 || originalLine > maxLine) {
+                log.warn("Inline comment skipped - line {} out of bounds for {} (max: {})",
+                        originalLine, normPath, maxLine);
+                continue;
+            }
+
+            int targetLine = originalLine;
+
+            if (file.hasDiffMapping()) {
+                if (!file.isLineCommentable(originalLine)) {
+                    int nearestLine = file.findNearestCommentableLine(originalLine, 5);
+
+                    if (nearestLine == -1) {
+                        log.warn("Inline comment skipped - line {} not in diff and no nearby commentable line for {}",
+                                originalLine, normPath);
+                        continue;
+                    }
+
+                    log.info("Adjusted inline comment from line {} to nearest commentable line {} for {}",
+                            originalLine, nearestLine, normPath);
+                    targetLine = nearestLine;
+                }
+            }
+
+            String targetLineContent = lines[targetLine - 1].trim();
+            if (targetLineContent.isEmpty()) {
+                int adjustedLine = findNonEmptyLine(lines, targetLine, file);
+                if (adjustedLine == -1) {
+                    log.warn("Inline comment skipped - target line {} is empty for {}", targetLine, normPath);
+                    continue;
+                }
+                targetLine = adjustedLine;
+            }
+
+            log.debug("Validated inline comment: {} line {} -> {}", normPath, originalLine, targetLine);
+            valid.add(new InlineComment(c.path(), targetLine, c.comment()));
         }
 
+        log.info("Validated {} of {} inline comments", valid.size(), comments.size());
         return valid;
+    }
+
+    /**
+     * Finds a non-empty line near the given line number  is  commentable.
+     */
+
+    private int findNonEmptyLine(String[] lines, int startLine, FileData file) {
+        if (startLine >= 1 && startLine <= lines.length) {
+            String content = lines[startLine - 1].trim();
+            if (!content.isEmpty() && isValidCommentTarget(content)) {
+                return startLine;
+            }
+        }
+
+        for (int i = startLine; i <= Math.min(lines.length, startLine + 3); i++) {
+            String content = lines[i - 1].trim();
+            if (!content.isEmpty() && isValidCommentTarget(content)) {
+                if (!file.hasDiffMapping() || file.isLineCommentable(i)) {
+                    return i;
+                }
+            }
+        }
+
+        for (int i = startLine - 1; i >= Math.max(1, startLine - 3); i--) {
+            String content = lines[i - 1].trim();
+            if (!content.isEmpty() && isValidCommentTarget(content)) {
+                if (!file.hasDiffMapping() || file.isLineCommentable(i)) {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private boolean isValidCommentTarget(String line) {
+        String trimmed = line.trim();
+
+        if (trimmed.isEmpty()) {
+            return false;
+        }
+
+        if (trimmed.matches("^[{}();,]$")) {
+            return false;
+        }
+
+        if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
+            return false;
+        }
+
+
+        return true;
     }
 
     private String normalizePath(String path) {

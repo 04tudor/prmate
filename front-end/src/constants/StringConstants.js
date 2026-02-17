@@ -1,12 +1,11 @@
 
 export const AI_MODELS = [
     { id: 1, ai: 'ChatGPT', model: 'gpt-5.2', label: 'GPT-5.2' },
-    { id: 2, ai: 'ChatGPT', model: 'gpt-5.2-chat-latest', label: 'GPT-5.2 Latest' },
-    { id: 3, ai: 'ChatGPT', model: 'gpt-4o-mini', label: 'GPT-4o-mini' },
-    { id: 4, ai: 'ChatGPT', model: 'gpt-4o', label: 'GPT-4o' },
-    { id: 5, ai: 'Anthropic', model: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5' },
-    { id: 6, ai: 'Anthropic', model: 'claude-opus-4-5-20251101', label: 'Claude Opus 4.5' },
-    { id: 7, ai: 'Anthropic', model: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' },
+    { id: 2, ai: 'ChatGPT', model: 'gpt-4o-mini', label: 'GPT-4o-mini' },
+    { id: 3, ai: 'Anthropic', model: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5' },
+    { id: 4, ai: 'Anthropic', model: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' },
+    { id: 5, ai: 'Anthropic', model: 'claude-opus-4-5-20251101', label: 'Claude Opus 4.5' },
+    { id: 6, ai: 'Anthropic', model: 'claude-opus-4-6', label: 'Claude Opus 4.6' },
 ];
 
 export const PROMPT_KEY = [

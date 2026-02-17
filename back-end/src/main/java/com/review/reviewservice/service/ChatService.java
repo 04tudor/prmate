@@ -1,6 +1,7 @@
 package com.review.reviewservice.service;
 
 import com.review.reviewservice.dto.ai.MessageDto;
+import com.review.reviewservice.service.review.CodeReviewService;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 

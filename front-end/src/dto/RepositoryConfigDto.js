@@ -8,13 +8,11 @@ export class RepositoryConfigDto {
 
 
     toJSON() {
-        const obj = {};
-
-        if (this.aiModel !== null) obj.aiModel = this.aiModel;
-        if (this.reviewAspects !== null) obj.reviewAspects = this.reviewAspects;
-        if (this.reviewEnabled !== null) obj.reviewEnabled = this.reviewEnabled;
-
-        return obj;
+        return {
+            aiModel: this.aiModel,
+            reviewAspects: this.reviewAspects,
+            reviewEnabled: this.reviewEnabled
+        };
     }
 
     static fromJSON(data) {

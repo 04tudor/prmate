@@ -1,13 +1,12 @@
 package com.review.reviewservice.controller;
 
-import com.review.reviewservice.service.ProjectAuditService;
+import com.review.reviewservice.service.review.ProjectAuditService;
+import com.review.reviewservice.util.AuthenticationHelper;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
@@ -17,17 +16,7 @@ import java.util.Map;
 public class ProjectAuditController {
 
     private final ProjectAuditService projectAuditService;
-
-    private String getCurrentUsername(OAuth2User oauthUser) {
-        if (oauthUser == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No authenticated user");
-        }
-        String username = oauthUser.getAttribute("username");
-        if (username == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The attribute 'username' is missing.");
-        }
-        return username;
-    }
+    private final AuthenticationHelper authHelper;
 
     /**
      * Perform an asynchronous project audit
@@ -37,7 +26,7 @@ public class ProjectAuditController {
             @PathVariable Long repoId,
             @RequestParam(required = false) String branch,
             @AuthenticationPrincipal OAuth2User oauthUser) {
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
 
         projectAuditService.auditProjectAsync(repoId, branch, username);
 

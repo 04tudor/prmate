@@ -7,6 +7,7 @@ import com.review.reviewservice.dto.bitbucket.BitbucketPullRequestPayload;
 import com.review.reviewservice.dto.bitbucket.BitbucketPushPayload;
 import com.review.reviewservice.dto.bitbucket.FileData;
 import com.review.reviewservice.dto.bitbucket.InlineComment;
+import com.review.reviewservice.exceptions.ResourceNotFoundException;
 import com.review.reviewservice.model.entity.AiModel;
 import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.entity.User;
@@ -14,14 +15,14 @@ import com.review.reviewservice.model.entity.WebhookToken;
 import com.review.reviewservice.model.repository.WebhookTokenRepository;
 import com.review.reviewservice.service.*;
 import com.review.reviewservice.dto.bitbucket.ReviewResult;
+import com.review.reviewservice.service.bitbucket.BitbucketService;
+import com.review.reviewservice.service.review.CodeReviewService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -50,7 +51,7 @@ public class WebhookController {
             @RequestBody Map<String, Object> rawPayload) {
 
         WebhookToken wt = webhookTokenRepository.findByTokenAndActiveTrue(token)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invalid or inactive token"));
+                .orElseThrow(() -> new ResourceNotFoundException("Invalid or inactive token"));
 
         User configUser = wt.getUser();
         String configUsername = configUser.getUsername();
@@ -296,7 +297,7 @@ public class WebhookController {
 
         sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting comment to commit"));
 
-        bitbucketService.postCommentToCommit(payload, commitHash, fullComment, configUsername);
+        bitbucketService.postCommentToPush(payload, commitHash, fullComment, configUsername);
 
         sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Saving feedback"));
 

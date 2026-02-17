@@ -6,8 +6,7 @@ import { getUserInfo} from '../api/user';
 import { useTheme } from '../contexts/ThemeContext';
 import {getActiveWebhookToken} from "../api/webhook";
 import Footer from "../components/Footer";
-import UserMenu from "../components/UserMenu";
-
+import AppLayout from "../components/AppLayout";
 
 export default function InstructionsPage() {
   const [user, setUser] = useState(null);
@@ -120,20 +119,15 @@ export default function InstructionsPage() {
             </div>
         )}
 
-        {/* Navbar */}
-        <nav className={`relative z-50 px-4 sm:px-6 py-4 flex justify-between items-center backdrop-blur-lg border-b ${theme === 'light' ? 'bg-white/90 border-gray-200' : 'bg-black/90 border-gray-800'}`}>
-          <Link to="/" className={`text-xl sm:text-2xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'} tracking-wider hover:scale-105 transition no-underline`}>
-            Code Review Hub
-          </Link>
-
-          {/*  UserMenu */}
-          <UserMenu
-              user={user}
-              theme={theme}
-              onThemeChange={setTheme}
-              onError={setError}
-          />
-        </nav>
+        {/*
+          * AppLayout gestionează sidebar + header + margin-left.
+          */}
+        <AppLayout
+            user={user}
+            theme={theme}
+            onThemeChange={setTheme}
+            onError={setError}
+        >
 
         <main className="relative z-40 px-4 sm:px-6 py-6 flex-grow max-w-7xl mx-auto w-full flex items-center justify-center">
           <Container className="text-center max-w-md md:max-w-lg">
@@ -207,6 +201,8 @@ export default function InstructionsPage() {
 
         {/* Footer */}
         <Footer theme={theme} />
+
+        </AppLayout>
 
       {/* Animations and Styles */}
       <style jsx global>{`

@@ -6,10 +6,6 @@ public final class PriceConstants {
     public static final double DEFAULT_INPUT_PER_1M  = 2.50;
     public static final double DEFAULT_OUTPUT_PER_1M = 10.00;
 
-    // GPT-4o: $2.50 input / $10.00 output per 1M tokens
-    public static final double OPENAI_GPT4O_INPUT_PER_1M     = 2.50;
-    public static final double OPENAI_GPT4O_OUTPUT_PER_1M    = 10.00;
-
     // GPT-4o-mini: $0.15 input / $0.60 output per 1M tokens
     public static final double OPENAI_GPT4O_MINI_INPUT_PER_1M  = 0.15;
     public static final double OPENAI_GPT4O_MINI_OUTPUT_PER_1M = 0.60;
@@ -22,7 +18,7 @@ public final class PriceConstants {
     public static final double ANTHROPIC_CLAUDE_SONNET_INPUT_PER_1M  = 3.00;
     public static final double ANTHROPIC_CLAUDE_SONNET_OUTPUT_PER_1M = 15.00;
 
-    // Claude Opus 4.5: $5.00 input / $25.00 output per 1M tokens
+    // Claude Opus 4.5/4.6: $5.00 input / $25.00 output per 1M tokens
     public static final double ANTHROPIC_CLAUDE_OPUS_INPUT_PER_1M    = 5.00;
     public static final double ANTHROPIC_CLAUDE_OPUS_OUTPUT_PER_1M   = 25.00;
 
@@ -43,9 +39,7 @@ public final class PriceConstants {
         if (modelLower.contains("gpt-4o-mini") || modelLower.contains("4o-mini")) {
             return OPENAI_GPT4O_MINI_INPUT_PER_1M;
         }
-        if (modelLower.contains("gpt-4o")) {
-            return OPENAI_GPT4O_INPUT_PER_1M;
-        }
+
         if (modelLower.contains("gpt-5.2") || modelLower.contains("5.2") || modelLower.contains("latest")) {
             return OPENAI_GPT5_2_INPUT_PER_1M;
         }
@@ -64,9 +58,7 @@ public final class PriceConstants {
         if (modelLower.contains("gpt-4o-mini") || modelLower.contains("4o-mini")) {
             return OPENAI_GPT4O_MINI_OUTPUT_PER_1M;
         }
-        if (modelLower.contains("gpt-4o")) {
-            return OPENAI_GPT4O_OUTPUT_PER_1M;
-        }
+
         if (modelLower.contains("gpt-5.2") || modelLower.contains("5.2") || modelLower.contains("latest")) {
             return OPENAI_GPT5_2_OUTPUT_PER_1M;
         }

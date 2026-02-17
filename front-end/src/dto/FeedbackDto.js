@@ -63,6 +63,9 @@ export class FeedbackDto {
     getFormattedDate(locale = 'ro-RO') {
         return this.createdAt.toLocaleDateString(locale);
     }
+    getAiModel() {
+        return this.model || 'Unknown Model';
+    }
 
     getFormattedTime(locale = 'ro-RO') {
         return this.createdAt.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
@@ -103,7 +106,7 @@ export class FeedbackDto {
         if (this.isPush()) {
             return `Push by @${this.prAuthorUsername} · Commit ${this.getShortHash()} · ${this.getFormattedDateTime(locale)}`;
         }
-        return `PR #${this.prId} by @${this.prAuthorUsername} · ${this.getFormattedDateTime(locale)}`;
+        return `PR #${this.prId} by @${this.prAuthorUsername} · ${this.getFormattedDateTime(locale)}   · ${this.getAiModel()}` ;
     }
 
     static fromApiResponse(data) {

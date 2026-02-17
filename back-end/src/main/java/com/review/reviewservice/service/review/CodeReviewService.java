@@ -1,10 +1,12 @@
-package com.review.reviewservice.service;
+package com.review.reviewservice.service.review;
 
 import com.review.reviewservice.constants.PriceConstants;
 import com.review.reviewservice.constants.PromptConstants;
 import com.review.reviewservice.dto.bitbucket.FileData;
 import com.review.reviewservice.dto.ai.MessageDto;
 import com.review.reviewservice.dto.bitbucket.ReviewResult;
+import com.review.reviewservice.service.AiClientService;
+import com.review.reviewservice.service.AiPromptService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;

@@ -1,4 +1,4 @@
-package com.review.reviewservice.config;
+package com.review.reviewservice.config.logging;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

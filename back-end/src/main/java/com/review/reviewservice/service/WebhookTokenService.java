@@ -1,13 +1,12 @@
 package com.review.reviewservice.service;
 
+import com.review.reviewservice.exceptions.BadRequestException;
 import com.review.reviewservice.model.entity.User;
 import com.review.reviewservice.model.entity.WebhookToken;
 import com.review.reviewservice.model.repository.WebhookTokenRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
@@ -62,7 +61,7 @@ public class WebhookTokenService {
             result.setActive(true);
         } else {
             // IMPORTANT: NU cream token nou cu valoare introdusă de user
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new BadRequestException(
                     "Token-ul specificat nu există. Folosiți doar tokenuri generate de sistem.");
         }
 

@@ -1,4 +1,4 @@
-package com.review.reviewservice.service;
+package com.review.reviewservice.service.review;
 
 import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.FeedbackStatus;
@@ -8,6 +8,8 @@ import com.review.reviewservice.model.entity.Feedback;
 import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.repository.FeedbackRepository;
 import com.review.reviewservice.dto.bitbucket.ReviewResult;
+import com.review.reviewservice.service.FeedbackService;
+import com.review.reviewservice.service.bitbucket.BitbucketService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -274,7 +276,7 @@ public class FeedbackRetryService {
                         StringConstants.STAGE_KEY, "Posting comment to commit"
                 ));
 
-                bitbucketService.postCommentToCommit(repoFullName, commitHash, fullComment, username);
+                bitbucketService.postCommentToPush(repoFullName, commitHash, fullComment, username);
 
                 feedback.setComment(generalFeedback);
                 feedback.setRate(rate);

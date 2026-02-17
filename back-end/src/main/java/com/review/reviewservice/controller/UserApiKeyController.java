@@ -1,18 +1,16 @@
 package com.review.reviewservice.controller;
 
-import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.SaveApiKeyRequest;
 import com.review.reviewservice.dto.UserApiKeyDto;
 import com.review.reviewservice.model.entity.UserApiKey.AiProvider;
 import com.review.reviewservice.service.UserApiKeyService;
+import com.review.reviewservice.util.AuthenticationHelper;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -22,12 +20,13 @@ import java.util.List;
 public class UserApiKeyController {
 
     private final UserApiKeyService apiKeyService;
+    private final AuthenticationHelper authHelper;
 
     @GetMapping
     public ResponseEntity<List<UserApiKeyDto>> getUserApiKeys(
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
-        String username = extractUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         List<UserApiKeyDto> apiKeys = apiKeyService.getUserApiKeys(username);
         return ResponseEntity.ok(apiKeys);
     }
@@ -37,7 +36,7 @@ public class UserApiKeyController {
             @AuthenticationPrincipal OAuth2User oauthUser,
             @Valid @RequestBody SaveApiKeyRequest request) {
 
-        String username = extractUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         UserApiKeyDto saved = apiKeyService.saveApiKey(username, request);
         return ResponseEntity.ok(saved);
     }
@@ -47,24 +46,8 @@ public class UserApiKeyController {
             @AuthenticationPrincipal OAuth2User oauthUser,
             @PathVariable AiProvider provider) {
 
-        String username = extractUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         apiKeyService.deleteApiKey(username, provider);
         return ResponseEntity.noContent().build();
-    }
-
-    private String extractUsername(OAuth2User oauthUser) {
-        if (oauthUser == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No authenticated user");
-        }
-
-        String username = oauthUser.getAttribute(StringConstants.USERNAME_KEY);
-        if (username == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "The attribute '" + StringConstants.USERNAME_KEY + "' is missing from the OAuth2 provider response"
-            );
-        }
-
-        return username;
     }
 }

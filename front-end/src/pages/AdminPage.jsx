@@ -3,8 +3,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import { getUserInfo } from '../api/user';
 import { useTheme } from '../contexts/ThemeContext';
 import { FaUserShield, FaTrash, FaShieldAlt } from 'react-icons/fa';
-import UserMenu from "../components/UserMenu";
 import { getAllUsers, grantSuperAdminRole, revokeSuperAdminRole, deleteUser } from '../api/admin';
+import AppLayout from '../components/AppLayout';
 
 export default function AdminPage() {
     const [user, setUser] = useState(null);
@@ -154,19 +154,16 @@ export default function AdminPage() {
                 </div>
             )}
 
-            {/* Navbar */}
-            <nav className={`relative z-50 px-4 sm:px-6 py-4 flex justify-between items-center backdrop-blur-lg border-b ${theme === 'light' ? 'bg-white/90 border-gray-200' : 'bg-black/90 border-gray-800'}`}>
-                <Link to="/" className={`text-xl sm:text-2xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'} tracking-wider hover:scale-105 transition no-underline`}>
-                    Code Review Hub
-                </Link>
 
-                <UserMenu
-                    user={user}
-                    theme={theme}
-                    onThemeChange={setTheme}
-                    onError={setError}
-                />
-            </nav>
+            {/*
+          * AppLayout gestionează sidebar + header + margin-left.
+          */}
+            <AppLayout
+                user={user}
+                theme={theme}
+                onThemeChange={setTheme}
+                onError={setError}
+            >
 
             <main className="relative z-40 px-4 sm:px-6 py-6 flex-grow max-w-7xl mx-auto w-full">
                 <div className="flex justify-between items-center mb-6">
@@ -324,6 +321,18 @@ export default function AdminPage() {
                 </div>
             </main>
 
+                {/* Footer */}
+                <footer className={`relative z-10 backdrop-blur-lg border-t py-8 mt-16
+                    ${theme === 'light' ? 'bg-white/70 border-black/10' : 'bg-black/70 border-white/10'}`}>
+                    <div className="container mx-auto px-6 sm:px-10 text-center">
+                        <div className={`text-sm ${theme === 'light' ? 'text-black/50' : 'text-white/50'}`}>
+                            © {new Date().getFullYear()} Code Review Hub. All rights reserved.
+                        </div>
+                    </div>
+                </footer>
+
+
+            </AppLayout>
 
             <style jsx global>{`
                 @keyframes gradient-x {

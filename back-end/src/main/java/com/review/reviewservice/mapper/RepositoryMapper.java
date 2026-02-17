@@ -38,6 +38,7 @@ public interface RepositoryMapper {
     @Mapping(target = "lastSyncedAt", ignore = true)
     @Mapping(target = "lastConfigUpdatedAt", ignore = true)
     @Mapping(target = "feedbacks", ignore = true)
+    @Mapping(target = "aiModel", ignore = true)
     void updateFromConfigDto(RepositoryConfigDto dto, @MappingTarget RepositoryEntity entity);
 
 

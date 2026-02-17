@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Outlet } from 'react-router-dom';
 import LoginPage from '../pages/LoginPage';
 import HomePage from '../pages/HomePage';
 import DashboardPage from '../pages/DashboardPage';
@@ -9,8 +9,18 @@ import AiPromptPage from '../pages/AiPromptPage';
 import ProtectedRoute from './ProtectedRoute';
 import { useAuth } from '../hooks/useAuth';
 import { useEffect } from 'react';
-import ProjectAnalysisPage from "../pages/ProjectAnalysisPage";
-import AdminPage from "../pages/AdminPage";
+import ProjectAnalysisPage from '../pages/ProjectAnalysisPage';
+import AdminPage from '../pages/AdminPage';
+import { LayoutProvider } from '../contexts/LayoutContext';
+
+
+function AuthenticatedLayout() {
+    return (
+        <LayoutProvider>
+            <Outlet />
+        </LayoutProvider>
+    );
+}
 
 function AppRoutes() {
     const { isAuthenticated, loading } = useAuth();
@@ -30,82 +40,85 @@ function AppRoutes() {
     return (
         <Router>
             <Routes>
-                {/* Public routes */}
                 <Route path="/" element={<HomePage />} />
                 <Route path="/login" element={<LoginPage />} />
 
-                <Route
-                    path="/dashboard"
-                    element={
-                        <ProtectedRoute isAuthenticated={isAuthenticated}>
-                            <DashboardPage />
-                        </ProtectedRoute>
-                    }
-                />
-                <Route
-                    path="/settings"
-                    element={
-                        <ProtectedRoute isAuthenticated={isAuthenticated}>
-                            <SettingsPage />
-                        </ProtectedRoute>
-                    }
-                />
-                <Route
-                    path="/instructions"
-                    element={
-                        <ProtectedRoute isAuthenticated={isAuthenticated}>
-                            <InstructionsPage />
-                        </ProtectedRoute>
-                    }
-                />
-                <Route
-                    path="/project-analysis"
-                    element={
-                        <ProtectedRoute isAuthenticated={isAuthenticated}>
-                            <ProjectAnalysisPage />
-                        </ProtectedRoute>
-                    }
-                />
 
-                <Route
-                    path="/admin/audit"
-                    element={
-                        <ProtectedRoute
-                            isAuthenticated={isAuthenticated}
-                            requiredRole="ROLE_SUPER_ADMIN"
-                            redirectTo="/dashboard"
-                            showAccessDenied={true}
-                        >
-                            <AuditLogs />
-                        </ProtectedRoute>
-                    }
-                />
-                <Route
-                    path="/administration"
-                    element={
-                        <ProtectedRoute
-                            isAuthenticated={isAuthenticated}
-                            requiredRole="ROLE_SUPER_ADMIN"
-                            redirectTo="/dashboard"
-                            showAccessDenied={true}
-                        >
-                            <AdminPage />
-                        </ProtectedRoute>
-                    }
-                />
-                <Route
-                    path="/admin/prompt"
-                    element={
-                        <ProtectedRoute
-                            isAuthenticated={isAuthenticated}
-                            requiredRole="ROLE_SUPER_ADMIN"
-                            redirectTo="/dashboard"
-                            showAccessDenied={true}
-                        >
-                            <AiPromptPage />
-                        </ProtectedRoute>
-                    }
-                />
+                <Route element={<AuthenticatedLayout />}>
+                    <Route
+                        path="/dashboard"
+                        element={
+                            <ProtectedRoute isAuthenticated={isAuthenticated}>
+                                <DashboardPage />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/settings"
+                        element={
+                            <ProtectedRoute isAuthenticated={isAuthenticated}>
+                                <SettingsPage />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/instructions"
+                        element={
+                            <ProtectedRoute isAuthenticated={isAuthenticated}>
+                                <InstructionsPage />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/project-analysis"
+                        element={
+                            <ProtectedRoute isAuthenticated={isAuthenticated}>
+                                <ProjectAnalysisPage />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    {/* Rute admin */}
+                    <Route
+                        path="/admin/audit"
+                        element={
+                            <ProtectedRoute
+                                isAuthenticated={isAuthenticated}
+                                requiredRole="ROLE_SUPER_ADMIN"
+                                redirectTo="/dashboard"
+                                showAccessDenied={true}
+                            >
+                                <AuditLogs />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/administration"
+                        element={
+                            <ProtectedRoute
+                                isAuthenticated={isAuthenticated}
+                                requiredRole="ROLE_SUPER_ADMIN"
+                                redirectTo="/dashboard"
+                                showAccessDenied={true}
+                            >
+                                <AdminPage />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/admin/prompt"
+                        element={
+                            <ProtectedRoute
+                                isAuthenticated={isAuthenticated}
+                                requiredRole="ROLE_SUPER_ADMIN"
+                                redirectTo="/dashboard"
+                                showAccessDenied={true}
+                            >
+                                <AiPromptPage />
+                            </ProtectedRoute>
+                        }
+                    />
+                </Route>
             </Routes>
         </Router>
     );

@@ -11,8 +11,7 @@ import { FeedbackFilters } from '../components/FeedbackFilters';
 import { Pagination, PaginationSimple } from '../components/Pagination';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
-import UserMenu from "../components/UserMenu";
-
+import AppLayout from '../components/AppLayout';
 export default function ProjectAnalysisPage() {
     const [user, setUser] = useState(null);
     const [repositories, setRepositories] = useState([]);
@@ -328,6 +327,16 @@ export default function ProjectAnalysisPage() {
                 </div>
             )}
 
+            {/*
+             * AppLayout gestionează sidebar + header + margin-left.
+             */}
+            <AppLayout
+                user={user}
+                theme={theme}
+                onThemeChange={setTheme}
+                onError={setError}
+            >
+
             {/* Success Popup */}
             {successMessage && (
                 <div className={`fixed top-5 left-1/2 -translate-x-1/2 w-64 ${
@@ -378,25 +387,6 @@ export default function ProjectAnalysisPage() {
                 </div>
             )}
 
-            {/* Navbar */}
-            <nav className={`relative z-50 px-4 sm:px-6 py-4 flex justify-between items-center backdrop-blur-lg border-b ${
-                theme === 'light'
-                    ? 'bg-white/90 border-gray-200'
-                    : 'bg-black/90 border-gray-800'
-            }`}>
-                <Link to="/dashboard" className={`text-xl sm:text-2xl font-bold ${
-                    theme === 'light' ? 'text-black' : 'text-white'
-                } tracking-wider hover:scale-105 transition no-underline`}>
-                    Code Review Hub
-                </Link>
-
-                <UserMenu
-                    user={user}
-                    theme={theme}
-                    onThemeChange={setTheme}
-                    onError={setError}
-                />
-            </nav>
 
             {/* Main Content */}
             <main className="relative z-40 px-4 sm:px-6 py-6 flex-grow max-w-7xl mx-auto w-full">
@@ -726,6 +716,18 @@ export default function ProjectAnalysisPage() {
                 </div>
             </main>
 
+                {/* Footer */}
+                <footer className={`relative z-10 backdrop-blur-lg border-t py-8 mt-16
+                    ${theme === 'light' ? 'bg-white/70 border-black/10' : 'bg-black/70 border-white/10'}`}>
+                    <div className="container mx-auto px-6 sm:px-10 text-center">
+                        <div className={`text-sm ${theme === 'light' ? 'text-black/50' : 'text-white/50'}`}>
+                            © {new Date().getFullYear()} Code Review Hub. All rights reserved.
+                        </div>
+                    </div>
+                </footer>
+
+
+            </AppLayout>
             {/* Global Styles */}
             <style jsx global>{`
                 @keyframes gradient-x {

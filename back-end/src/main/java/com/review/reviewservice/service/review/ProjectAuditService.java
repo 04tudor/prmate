@@ -1,4 +1,4 @@
-package com.review.reviewservice.service;
+package com.review.reviewservice.service.review;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,6 +13,10 @@ import com.review.reviewservice.mapper.FeedbackMapper;
 import com.review.reviewservice.model.entity.Feedback;
 import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.repository.FeedbackRepository;
+import com.review.reviewservice.service.AiClientService;
+import com.review.reviewservice.service.AiPromptService;
+import com.review.reviewservice.service.RepositoryService;
+import com.review.reviewservice.service.bitbucket.BitbucketService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;

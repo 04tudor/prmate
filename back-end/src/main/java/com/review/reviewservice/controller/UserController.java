@@ -2,20 +2,21 @@ package com.review.reviewservice.controller;
 
 import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.UserDto;
+import com.review.reviewservice.exceptions.BadRequestException;
+import com.review.reviewservice.exceptions.ResourceNotFoundException;
 import com.review.reviewservice.model.entity.*;
 import com.review.reviewservice.model.repository.UserRepository;
 import com.review.reviewservice.model.repository.AiModelRepository;
 import com.review.reviewservice.model.repository.WebhookTokenRepository;
 import com.review.reviewservice.service.UserService;
 import com.review.reviewservice.service.WebhookTokenService;
+import com.review.reviewservice.util.AuthenticationHelper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
 
@@ -23,6 +24,7 @@ import java.util.*;
 @Slf4j
 @RestController
 @RequestMapping("/user")
+@RequiredArgsConstructor
 public class UserController {
 
     private final UserRepository userRepository;
@@ -30,23 +32,11 @@ public class UserController {
     private final WebhookTokenRepository webhookTokenRepository;
     private final UserService userService;
     private final WebhookTokenService webhookTokenService;
-
-    @Autowired
-    public UserController(UserRepository userRepository,
-                          AiModelRepository aiModelRepository,
-                          WebhookTokenRepository webhookTokenRepository,
-                          UserService userService,
-                          WebhookTokenService webhookTokenService) {
-        this.userRepository = userRepository;
-        this.aiModelRepository = aiModelRepository;
-        this.webhookTokenRepository = webhookTokenRepository;
-        this.userService = userService;
-        this.webhookTokenService=webhookTokenService;
-    }
+    private final AuthenticationHelper authHelper;
 
     @GetMapping
     public UserDto getCurrentUser(@AuthenticationPrincipal OAuth2User oauthUser) {
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         return userService.getByUsername(username);
     }
 
@@ -57,16 +47,16 @@ public class UserController {
             @RequestParam String ai,
             @RequestParam String model) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         log.info("setAiPreference called | username={} | ai='{}' | model='{}'", username, ai, model);
 
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, StringConstants.USER_NOT_FOUND + username));
+                .orElseThrow(() -> new ResourceNotFoundException(StringConstants.USER_NOT_FOUND + username));
 
         Optional<AiModel> aiModelOpt = aiModelRepository.findByAiIgnoreCaseAndModelIgnoreCase(ai, model);
         if (aiModelOpt.isEmpty()) {
             log.warn("AI model NOT FOUND for ai={} model={}", ai, model);
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new BadRequestException(
                     "AI model not found for ai: " + ai + " and model: " + model);
         }
 
@@ -87,10 +77,10 @@ public class UserController {
     public ResponseEntity<Map<String, String>> enableWebhookToken(
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, StringConstants.USER_NOT_FOUND + username));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        StringConstants.USER_NOT_FOUND + username));
 
         WebhookToken token = webhookTokenService.getOrCreateActiveToken(user);
 
@@ -104,10 +94,10 @@ public class UserController {
     public ResponseEntity<Void> disableWebhookToken(
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, StringConstants.USER_NOT_FOUND + username));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        StringConstants.USER_NOT_FOUND + username));
 
         webhookTokenService.deactivateAll(user);
         return ResponseEntity.noContent().build();
@@ -119,10 +109,10 @@ public class UserController {
     public ResponseEntity<Map<String, String>> getActiveWebhookToken(
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, StringConstants.USER_NOT_FOUND + username));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        StringConstants.USER_NOT_FOUND + username));
 
         return webhookTokenRepository.findByUserAndActiveTrue(user)
                 .map(t -> ResponseEntity.ok(Map.of("token", t.getToken())))
@@ -134,10 +124,10 @@ public class UserController {
             @AuthenticationPrincipal OAuth2User oauthUser,
             @RequestParam String token) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, StringConstants.USER_NOT_FOUND + username));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        StringConstants.USER_NOT_FOUND + username));
 
         WebhookToken wt = webhookTokenService.activateSpecificToken(token, user);
 
@@ -148,10 +138,10 @@ public class UserController {
     public ResponseEntity<Map<String, Object>> deleteAllInactiveWebhookTokens(
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
-        String username = getCurrentUsername(oauthUser);
+        String username = authHelper.getCurrentUsername(oauthUser);
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, StringConstants.USER_NOT_FOUND + username));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        StringConstants.USER_NOT_FOUND + username));
 
         int deleted = webhookTokenService.deleteAllInactive(user);
 
@@ -163,17 +153,6 @@ public class UserController {
                 : deleted + " inactive webhook tokens have been deleted");
 
         return ResponseEntity.ok(body);
-    }
-
-    private String getCurrentUsername(OAuth2User oauthUser) {
-        if (oauthUser == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"No authenticated user ");
-        }
-        String username = oauthUser.getAttribute(StringConstants.USERNAME_KEY);
-        if (username == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"The attribute 'username' is missing.");
-        }
-        return username;
     }
 
 }

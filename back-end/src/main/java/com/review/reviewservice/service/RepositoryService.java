@@ -4,8 +4,10 @@ import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.RepositoryConfigDto;
 import com.review.reviewservice.dto.RepositoryDto;
 import com.review.reviewservice.mapper.RepositoryMapper;
+import com.review.reviewservice.model.entity.AiModel;
 import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.entity.User;
+import com.review.reviewservice.model.repository.AiModelRepository;
 import com.review.reviewservice.model.repository.RepositoryRepository;
 import com.review.reviewservice.model.repository.UserRepository;
 import org.springframework.stereotype.Service;
@@ -25,14 +27,17 @@ public class RepositoryService {
     private final RepositoryRepository repositoryRepository;
     private final UserRepository userRepository;
     private final RepositoryMapper repositoryMapper;
+    private final AiModelRepository aiModelRepository;
 
     public RepositoryService(
             RepositoryRepository repositoryRepository,
             UserRepository userRepository,
-            RepositoryMapper repositoryMapper) {
+            RepositoryMapper repositoryMapper,
+            AiModelRepository aiModelRepository) {
         this.repositoryRepository = repositoryRepository;
         this.userRepository = userRepository;
         this.repositoryMapper = repositoryMapper;
+        this.aiModelRepository = aiModelRepository;
     }
 
     public List<RepositoryDto> getAllByUser(String username) {
@@ -81,7 +86,35 @@ public class RepositoryService {
                 .filter(r -> r.getUser().equals(user))
                 .orElseThrow(() -> new IllegalArgumentException(StringConstants.REPOSITORY_NOT_FOUND+repoId));
 
-        repositoryMapper.updateFromConfigDto(configDto, repo);
+        if (configDto.aiModel() != null &&
+                configDto.aiModel().getAi() != null &&
+                configDto.aiModel().getModel() != null) {
+
+            AiModel managedAiModel = aiModelRepository
+                    .findByAiIgnoreCaseAndModelIgnoreCase(
+                            configDto.aiModel().getAi(),
+                            configDto.aiModel().getModel()
+                    )
+                    .orElseGet(() -> {
+                        AiModel newModel = new AiModel();
+                        newModel.setAi(configDto.aiModel().getAi());
+                        newModel.setModel(configDto.aiModel().getModel());
+                        return aiModelRepository.save(newModel);
+                    });
+
+            repo.setAiModel(managedAiModel);
+        } else {
+            repo.setAiModel(null);
+        }
+
+        if (configDto.reviewAspects() != null) {
+            repo.setReviewAspects(configDto.reviewAspects());
+        }
+
+        if (configDto.reviewEnabled() != null) {
+            repo.setReviewEnabled(configDto.reviewEnabled());
+        }
+
         repo.setLastConfigUpdatedAt(LocalDateTime.now());
 
         return repositoryMapper.toDto(repositoryRepository.save(repo));
