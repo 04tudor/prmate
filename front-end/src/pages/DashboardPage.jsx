@@ -86,12 +86,11 @@ export default function DashboardPage() {
             try {
                 const u = await getUserInfo();
                 setUser(u);
-                if (!u) { navigate('/login', { replace: true }); return; }
+                if (!u) { return; }
                 if (!u?.username) { setError('Could not identify your username.'); return; }
                 await initialize({ selectedType: 'PR_AND_PUSH' });
             } catch (e) {
                 console.error('Error loading page:', e);
-                navigate('/login', { replace: true });
             }
         }
         load();
@@ -335,7 +334,7 @@ export default function DashboardPage() {
             </AppLayout>
 
             {/* Global Styles */}
-            <style jsx global>{`
+            <style>{`
                 @keyframes gradient-x {
                     0%, 100% { background-position: 0% 50%; }
                     50% { background-position: 100% 50%; }

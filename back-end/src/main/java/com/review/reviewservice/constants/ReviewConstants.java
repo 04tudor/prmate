@@ -9,7 +9,9 @@ public final class ReviewConstants {
     private ReviewConstants() {
     }
 
-    public static final int MAX_FILES_FOR_REVIEW = 50;
+    public static final int MAX_FILES_FOR_REVIEW = 200;
+
+    public static final int REVIEW_MAX_TOKENS = 8192;
 
     public static final int MAX_FILES_FOR_PROJECT_ANALYSIS = 200;
 

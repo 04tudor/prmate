@@ -42,12 +42,9 @@ export default function PromptsPage() {
                 const u = await getUserInfo();
                 if (u && u.username) {
                     setUser(u);
-                } else {
-                    navigate('/login');
                 }
             } catch (err) {
                 console.log('Not logged in');
-                navigate('/login');
             } finally {
                 setLoading(false);
             }
@@ -529,7 +526,7 @@ export default function PromptsPage() {
             </AppLayout>
 
             {/* Global Styles */}
-            <style jsx global>{`
+            <style>{`
                 @keyframes gradient-x {
                     0%, 100% { background-position: 0% 50%; }
                     50% { background-position: 100% 50%; }

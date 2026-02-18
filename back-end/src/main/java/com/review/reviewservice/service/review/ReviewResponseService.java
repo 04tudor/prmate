@@ -14,7 +14,6 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -45,6 +44,7 @@ public class ReviewResponseService {
         result.setGeneralFeedback(finalFeedback.isBlank() ? "No feedback extracted" : finalFeedback.trim());
         result.setInlineComments(validated);
 
+        log.info("Processed review: {} inline comments, feedback {} chars", validated.size(), finalFeedback.length());
         return result;
     }
 
@@ -109,10 +109,10 @@ public class ReviewResponseService {
             return comments;
         }
 
+        String jsonStr = null;
         Pattern fencedPattern = Pattern.compile("```json\\s*([\\s\\S]*?)\\s*```", Pattern.DOTALL);
         Matcher fencedMatcher = fencedPattern.matcher(content);
 
-        String jsonStr = null;
         if (fencedMatcher.find()) {
             jsonStr = fencedMatcher.group(1).trim();
         } else {
@@ -123,23 +123,15 @@ public class ReviewResponseService {
             return comments;
         }
 
+        // Repair common JSON issues (truncated responses, trailing commas)
+        jsonStr = repairJson(jsonStr);
+
         try {
             JsonNode node = objectMapper.readTree(jsonStr);
-            JsonNode array = node.isArray() ? node : null;
-
-            if (array == null) {
-                if (node.isObject()) {
-                    array = objectMapper.createArrayNode().add(node);
-                } else {
-                    log.error("JSON is neither array nor object. Type: {}", node.getNodeType());
-                    return comments;
-                }
-            }
+            JsonNode array = node.isArray() ? node : objectMapper.createArrayNode().add(node);
 
             for (JsonNode item : array) {
-                if (!item.isObject()) {
-                    continue;
-                }
+                if (!item.isObject()) continue;
 
                 String path = item.path("path").asText(null);
                 int line = item.path("lineNumber").asInt(-1);
@@ -150,35 +142,222 @@ public class ReviewResponseService {
                 }
             }
 
+            log.info("Parsed {} inline comments", comments.size());
+
         } catch (Exception e) {
-            log.error("JSON parsing FAILED: {}", e.getMessage());
-            if (e.getCause() != null) {
-                log.error("Caused by: {}", e.getCause().getMessage());
+            log.warn("JSON parsing failed, trying regex fallback: {}", e.getMessage());
+            comments = extractCommentsWithRegex(jsonStr);
+            if (!comments.isEmpty()) {
+                log.info("Recovered {} comments via regex", comments.size());
             }
         }
 
         return comments;
     }
 
-    private String extractRawJson(String content) {
-        Pattern arrayPattern = Pattern.compile("(\\[\\s*\\{[\\s\\S]*?\\}\\s*\\])", Pattern.DOTALL);
-        Matcher arrayMatcher = arrayPattern.matcher(content);
-
-        if (arrayMatcher.find()) {
-            return arrayMatcher.group(1).trim();
+    /**
+     * Tries to repair common JSON issues like truncated arrays or trailing commas.
+     */
+    private String repairJson(String json) {
+        if (json == null || json.isEmpty()) {
+            return json;
         }
 
-        Pattern objectPattern = Pattern.compile("(\\{[\\s\\S]*?\\})", Pattern.DOTALL);
-        Matcher objectMatcher = objectPattern.matcher(content);
+        String repaired = json.trim();
 
-        if (objectMatcher.find()) {
-            String candidate = objectMatcher.group(1).trim();
-            if (candidate.contains("\"path\"") && candidate.contains("lineNumber")) {
-                return candidate;
+        // Remove trailing commas before ] or }
+        repaired = repaired.replaceAll(",\\s*]", "]");
+        repaired = repaired.replaceAll(",\\s*}", "}");
+
+        // If array is truncated (no closing bracket), try to close it
+        if (repaired.startsWith("[") && !repaired.endsWith("]")) {
+            // Find the last complete object
+            int lastCloseBrace = repaired.lastIndexOf('}');
+            if (lastCloseBrace > 0) {
+                repaired = repaired.substring(0, lastCloseBrace + 1) + "]";
+                log.debug("Repaired truncated JSON array");
             }
         }
 
-        return "";
+        // If object is truncated (no closing brace), try to close it
+        if (repaired.startsWith("{") && !repaired.endsWith("}")) {
+            // Check if we have an unclosed string
+            int lastQuote = repaired.lastIndexOf('"');
+            if (lastQuote > 0) {
+                // Add closing quote if needed and close the object
+                if (countChar(repaired, '"') % 2 != 0) {
+                    repaired = repaired + "\"";
+                }
+                repaired = repaired + "}";
+                log.debug("Repaired truncated JSON object");
+            }
+        }
+
+        return repaired;
+    }
+
+    private int countChar(String s, char c) {
+        int count = 0;
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) == c) count++;
+        }
+        return count;
+    }
+
+    /**
+     * Fallback method to extract inline comments using regex when JSON parsing fails.
+     */
+    private List<InlineComment> extractCommentsWithRegex(String json) {
+        List<InlineComment> comments = new ArrayList<>();
+
+        Pattern pattern = Pattern.compile(
+            "\"path\"\\s*:\\s*\"([^\"]+)\"[^}]*" +
+            "\"lineNumber\"\\s*:\\s*(\\d+)[^}]*" +
+            "\"comment\"\\s*:\\s*\"([^\"]+)\"",
+            Pattern.DOTALL
+        );
+
+        Matcher matcher = pattern.matcher(json);
+        while (matcher.find()) {
+            String path = matcher.group(1);
+            int line = Integer.parseInt(matcher.group(2));
+            String comment = matcher.group(3);
+
+            if (path != null && !path.isBlank() && line >= 1 && comment != null && !comment.isBlank()) {
+                comments.add(new InlineComment(path.trim(), line, comment.trim()));
+            }
+        }
+
+        return comments;
+    }
+
+    /**
+     * Extracts raw JSON array from content using bracket matching.
+     * Handles truncated responses where the closing ] is missing.
+     */
+    private String extractRawJson(String content) {
+        if (!content.contains("\"path\"") || !content.contains("\"lineNumber\"")) {
+            return null;
+        }
+
+        int startIdx = content.indexOf('[');
+
+        while (startIdx != -1) {
+            String afterBracket = content.substring(startIdx);
+            if (!afterBracket.contains("\"path\"") || !afterBracket.contains("\"lineNumber\"")) {
+                startIdx = content.indexOf('[', startIdx + 1);
+                continue;
+            }
+
+            int endIdx = findMatchingBracketWithStringHandling(content, startIdx);
+
+            if (endIdx != -1) {
+                String candidate = content.substring(startIdx, endIdx + 1);
+                if (looksLikeInlineCommentsArray(candidate)) {
+                    return candidate;
+                }
+            } else {
+                // Try to recover truncated JSON
+                String partialJson = extractTruncatedJson(content, startIdx);
+                if (partialJson != null) {
+                    log.info("Recovered truncated JSON array");
+                    return partialJson;
+                }
+            }
+
+            startIdx = content.indexOf('[', startIdx + 1);
+        }
+
+        return null;
+    }
+
+    /**
+     * Find matching bracket while properly handling strings (ignoring brackets inside quoted strings)
+     */
+    private int findMatchingBracketWithStringHandling(String content, int openBracketIndex) {
+        int depth = 0;
+        boolean inString = false;
+
+        for (int i = openBracketIndex; i < content.length(); i++) {
+            char c = content.charAt(i);
+            char prevChar = (i > 0) ? content.charAt(i - 1) : 0;
+
+            if (c == '"' && prevChar != '\\') {
+                inString = !inString;
+                continue;
+            }
+
+            if (!inString) {
+                if (c == '[') {
+                    depth++;
+                } else if (c == ']') {
+                    depth--;
+                    if (depth == 0) {
+                        return i;
+                    }
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Attempts to extract a usable JSON array from a truncated response.
+     * Finds the last complete JSON object and closes the array.
+     */
+    private String extractTruncatedJson(String content, int arrayStartIdx) {
+        String afterStart = content.substring(arrayStartIdx);
+
+        if (!afterStart.contains("\"path\"") || !afterStart.contains("\"lineNumber\"")) {
+            return null;
+        }
+
+
+        int lastCompleteObjEnd = -1;
+        int depth = 0;
+        boolean inString = false;
+        int objStart = -1;
+
+        for (int i = 0; i < afterStart.length(); i++) {
+            char c = afterStart.charAt(i);
+            char prevChar = (i > 0) ? afterStart.charAt(i - 1) : 0;
+
+            if (c == '"' && prevChar != '\\') {
+                inString = !inString;
+                continue;
+            }
+
+            if (!inString) {
+                if (c == '{') {
+                    if (depth == 1) {
+                        objStart = i;
+                    }
+                    depth++;
+                } else if (c == '}') {
+                    depth--;
+                    if (depth == 1 && objStart != -1) {
+                        String obj = afterStart.substring(objStart, i + 1);
+                        if (obj.contains("\"path\"") && obj.contains("\"lineNumber\"") && obj.contains("\"comment\"")) {
+                            lastCompleteObjEnd = i;
+                        }
+                    }
+                } else if (c == '[') {
+                    depth++;
+                } else if (c == ']') {
+                    depth--;
+                }
+            }
+        }
+
+        if (lastCompleteObjEnd > 0) {
+            String truncated = "[" + afterStart.substring(1, lastCompleteObjEnd + 1) + "]";
+            truncated = truncated.replaceAll(",\\s*]", "]");
+            log.info("Recovered truncated JSON: extracted {} chars, ends at position {}",
+                    truncated.length(), lastCompleteObjEnd);
+            return truncated;
+        }
+
+        return null;
     }
 
     private String removeJsonBlock(String content) {
@@ -188,23 +367,21 @@ public class ReviewResponseService {
 
         String result = content;
 
-        log.debug("Removing JSON blocks from content of length {}", content.length());
-
-
+        // Remove fenced JSON  blocks
         result = result.replaceAll("```json\\s*\\n?[\\s\\S]*?\\n?```", "").trim();
         result = result.replaceAll("```\\s*\\n?\\s*\\[\\s*\\{[\\s\\S]*?\\}\\s*\\]\\s*\\n?```", "").trim();
 
+        // Remove raw JSON arrays
         result = removeInlineCommentsJsonArray(result);
 
+        // Clean up inline comment headers
         result = result.replaceAll("(?im)^\\s*#+\\s*inline\\s+comments?\\s*:?\\s*$", "").trim();
         result = result.replaceAll("(?im)^\\s*inline\\s+comments?\\s*:?\\s*$", "").trim();
         result = result.replaceAll("(?im)^\\s*\\*\\*inline\\s+comments?\\*\\*\\s*:?\\s*$", "").trim();
 
+        // Clean up extra newlines
         result = result.replaceAll("\\n{3,}", "\n\n").trim();
 
-        if (result.contains("\"lineNumber\"") || result.contains("\"path\"")) {
-            log.warn("JSON may still be present in feedback after removal attempt");
-        }
 
         return result;
     }
@@ -219,62 +396,54 @@ public class ReviewResponseService {
         int removalCount = 0;
 
         int startIdx = 0;
-        while ((startIdx = findJsonArrayStart(sb.toString(), startIdx)) != -1) {
-            int endIdx = findMatchingBracket(sb.toString(), startIdx);
-            if (endIdx == -1) {
-                log.warn("Found JSON array start at {} but no matching bracket", startIdx);
-                break;
-            }
+        while ((startIdx = findJsonArrayStartForRemoval(sb.toString(), startIdx)) != -1) {
+            int endIdx = findMatchingBracketWithStringHandling(sb.toString(), startIdx);
 
-            String jsonCandidate = sb.substring(startIdx, endIdx + 1);
-
-            if (looksLikeInlineCommentsArray(jsonCandidate)) {
-                log.debug("Removing inline comments JSON array ({} chars) at position {}",
-                        jsonCandidate.length(), startIdx);
-                sb.delete(startIdx, endIdx + 1);
-                removalCount++;
+            if (endIdx != -1) {
+                String jsonCandidate = sb.substring(startIdx, endIdx + 1);
+                if (looksLikeInlineCommentsArray(jsonCandidate)) {
+                    sb.delete(startIdx, endIdx + 1);
+                    removalCount++;
+                    continue;
+                }
             } else {
-                startIdx = endIdx + 1;
+                // Handle truncated JSON
+                String remaining = sb.substring(startIdx);
+                if (looksLikeInlineCommentsArray(remaining)) {
+                    sb.delete(startIdx, sb.length());
+                    removalCount++;
+                    break;
+                }
             }
+
+            startIdx++;
         }
 
         if (removalCount > 0) {
-            log.info("Removed {} inline comments JSON array(s) from feedback", removalCount);
+            log.debug("Removed {} JSON array(s) from feedback", removalCount);
         }
 
         return sb.toString();
     }
 
-    private int findJsonArrayStart(String content, int fromIndex) {
+    private int findJsonArrayStartForRemoval(String content, int fromIndex) {
         int idx = content.indexOf('[', fromIndex);
+
         while (idx != -1) {
-            int closeIdx = findMatchingBracket(content, idx);
-            if (closeIdx != -1) {
-                String arrayContent = content.substring(idx, closeIdx + 1);
-                if (arrayContent.contains("\"path\"") &&
-                    arrayContent.contains("\"lineNumber\"") &&
-                    arrayContent.contains("\"comment\"")) {
+            String afterBracket = content.substring(idx);
+            if (afterBracket.contains("\"path\"") &&
+                afterBracket.contains("\"lineNumber\"") &&
+                afterBracket.contains("\"comment\"")) {
+
+                String trimmed = afterBracket.trim();
+                if (trimmed.startsWith("[") && trimmed.indexOf('{') < trimmed.indexOf("\"path\"")) {
                     return idx;
                 }
             }
+
             idx = content.indexOf('[', idx + 1);
         }
-        return -1;
-    }
 
-    private int findMatchingBracket(String content, int openBracketIndex) {
-        int depth = 0;
-        for (int i = openBracketIndex; i < content.length(); i++) {
-            char c = content.charAt(i);
-            if (c == '[') {
-                depth++;
-            } else if (c == ']') {
-                depth--;
-                if (depth == 0) {
-                    return i;
-                }
-            }
-        }
         return -1;
     }
 
@@ -289,68 +458,68 @@ public class ReviewResponseService {
             return List.of();
         }
 
-        Map<String, FileData> fileMap = files.stream()
-                .filter(f -> f.getPath() != null && f.getContent() != null)
-                .collect(Collectors.toMap(
-                        f -> normalizePath(f.getPath()),
-                        f -> f,
-                        (a, b) -> a
-                ));
+        // Build file map with normalized paths
+        Map<String, FileData> fileMap = new HashMap<>();
+        for (FileData f : files) {
+            if (f.getPath() == null || f.getContent() == null) continue;
+
+            String path = normalizePath(f.getPath());
+            fileMap.put(path, f);
+
+            // Add without common prefixes for flexible matching
+            if (path.startsWith("back-end/")) fileMap.putIfAbsent(path.substring(9), f);
+            if (path.startsWith("front-end/")) fileMap.putIfAbsent(path.substring(10), f);
+        }
 
         List<InlineComment> valid = new ArrayList<>();
 
         for (InlineComment c : comments) {
             String normPath = normalizePath(c.path());
+
+            // Try to find file with various path formats
             FileData file = fileMap.get(normPath);
+            if (file == null && normPath.startsWith("back-end/")) {
+                file = fileMap.get(normPath.substring(9));
+            }
+            if (file == null && normPath.startsWith("front-end/")) {
+                file = fileMap.get(normPath.substring(10));
+            }
 
             if (file == null) {
-                log.warn("Inline comment skipped - file not found: {}", normPath);
+                log.debug("Skipped comment - file not found: {}", normPath);
                 continue;
             }
 
             String[] lines = file.getContent().split("\n", -1);
-            int maxLine = lines.length;
-            int originalLine = c.lineNumber();
+            int targetLine = c.lineNumber();
 
-            if (originalLine < 1 || originalLine > maxLine) {
-                log.warn("Inline comment skipped - line {} out of bounds for {} (max: {})",
-                        originalLine, normPath, maxLine);
+            // Validate line bounds
+            if (targetLine < 1 || targetLine > lines.length) {
+                log.debug("Skipped comment - line {} out of bounds for {}", targetLine, normPath);
                 continue;
             }
 
-            int targetLine = originalLine;
-
-            if (file.hasDiffMapping()) {
-                if (!file.isLineCommentable(originalLine)) {
-                    int nearestLine = file.findNearestCommentableLine(originalLine, 5);
-
-                    if (nearestLine == -1) {
-                        log.warn("Inline comment skipped - line {} not in diff and no nearby commentable line for {}",
-                                originalLine, normPath);
-                        continue;
-                    }
-
-                    log.info("Adjusted inline comment from line {} to nearest commentable line {} for {}",
-                            originalLine, nearestLine, normPath);
-                    targetLine = nearestLine;
-                }
-            }
-
-            String targetLineContent = lines[targetLine - 1].trim();
-            if (targetLineContent.isEmpty()) {
-                int adjustedLine = findNonEmptyLine(lines, targetLine, file);
-                if (adjustedLine == -1) {
-                    log.warn("Inline comment skipped - target line {} is empty for {}", targetLine, normPath);
+            // Adjust to commentable line if needed
+            if (file.hasDiffMapping() && !file.isLineCommentable(targetLine)) {
+                int nearest = file.findNearestCommentableLine(targetLine, 5);
+                if (nearest == -1) {
+                    log.debug("Skipped comment - line {} not commentable for {}", targetLine, normPath);
                     continue;
                 }
-                targetLine = adjustedLine;
+                targetLine = nearest;
             }
 
-            log.debug("Validated inline comment: {} line {} -> {}", normPath, originalLine, targetLine);
+            // Skip empty lines
+            if (lines[targetLine - 1].trim().isEmpty()) {
+                int adjusted = findNonEmptyLine(lines, targetLine, file);
+                if (adjusted == -1) continue;
+                targetLine = adjusted;
+            }
+
             valid.add(new InlineComment(c.path(), targetLine, c.comment()));
         }
 
-        log.info("Validated {} of {} inline comments", valid.size(), comments.size());
+        log.info("Validated {}/{} inline comments", valid.size(), comments.size());
         return valid;
     }
 

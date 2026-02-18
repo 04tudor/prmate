@@ -1,6 +1,11 @@
 export async function handleResponse(response, errorMessage, options = {}) {
-    if (options.nullOn401 && response.status === 401) {
-        return null;
+    if (response.status === 401) {
+        if (options.nullOn401) return null;
+
+        if (window.location.pathname !== '/login') {
+            window.location.href = '/login';
+            return null;
+        }
     }
 
     if (!response.ok) {

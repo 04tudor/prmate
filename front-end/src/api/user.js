@@ -7,7 +7,7 @@ export async function getUserInfo() {
     const response = await fetch(`${BASE_URL}/user`, {
         credentials: 'include'
     });
-    const data = await handleResponse(response, 'failed to load user Data');
+    const data = await handleResponse(response, 'failed to load user Data', { nullOn401: true });
     if (!data) return null;
     return UserDto.fromApiResponse(data);
 }

@@ -1,14 +1,16 @@
-package com.review.reviewservice.service;
+package com.review.reviewservice.service.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.config.AiProperties;
+import com.review.reviewservice.constants.ReviewConstants;
 import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.ai.MessageDto;
 import com.review.reviewservice.exceptions.CodeReviewServiceException;
 import com.review.reviewservice.model.entity.UserApiKey.AiProvider;
+import com.review.reviewservice.service.UserApiKeyService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.*;
@@ -30,7 +32,7 @@ public class AiClientService {
 
     public String callChat(String username, String aiName, String model, String systemPrompt, List<MessageDto> history) {
         ProviderConfig config = getProviderConfig(username, aiName);
-        String url = buildUrl(aiName, config);
+        String url = buildUrl(aiName, model,config);
         HttpHeaders headers = buildHeaders(aiName, config);
         ObjectNode body = buildChatBody(aiName, model, systemPrompt, history);
 
@@ -40,7 +42,7 @@ public class AiClientService {
 
     public String callReview(String username, String aiName, String model, String systemPrompt, List<String> fileContents) {
         ProviderConfig config = getProviderConfig(username, aiName);
-        String url = buildUrl(aiName, config);
+        String url = buildUrl(aiName, model,config);
         HttpHeaders headers = buildHeaders(aiName, config);
         ObjectNode body = buildReviewBody(aiName, model, systemPrompt, fileContents);
 
@@ -95,12 +97,15 @@ public class AiClientService {
         };
     }
 
-    private String buildUrl(String aiName, ProviderConfig config) {
-        String url = config.apiUrl();
+    private String buildUrl(String aiName, String model, ProviderConfig config) {
+        String baseUrl = config.apiUrl();
+
         if (isGemini(aiName)) {
-            return url + "?key=" + config.apiKey();
+            String normalizedBase = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
+            return normalizedBase + model + ":generateContent?key=" + config.apiKey();
         }
-        return url;
+
+        return baseUrl;
     }
 
     private HttpHeaders buildHeaders(String aiName, ProviderConfig config) {
@@ -154,6 +159,8 @@ public class AiClientService {
     private ObjectNode buildReviewBody(String aiName, String model, String systemPrompt, List<String> fileContents) {
         ObjectNode body = objectMapper.createObjectNode();
 
+
+
         if (isGemini(aiName)) {
             ArrayNode contents = objectMapper.createArrayNode();
             contents.add(createGeminiUserMessage(systemPrompt));
@@ -163,10 +170,10 @@ public class AiClientService {
             body.set("contents", contents);
             body.set("generationConfig", objectMapper.createObjectNode()
                     .put("temperature", 0.7)
-                    .put("maxOutputTokens", 4096));
+                    .put("maxOutputTokens", ReviewConstants.REVIEW_MAX_TOKENS));
         } else if (isAnthropic(aiName)) {
             body.put("model", model);
-            body.put("max_tokens", 4096);
+            body.put("max_tokens",  ReviewConstants.REVIEW_MAX_TOKENS);
             ArrayNode messages = objectMapper.createArrayNode();
             messages.add(objectMapper.createObjectNode()
                     .put("role", "user")
@@ -189,7 +196,7 @@ public class AiClientService {
             }
             body.set("messages", messages);
             body.put("model", model);
-            body.put(isReasoningOrNewModel(model) ? "max_completion_tokens" : "max_tokens", 4096);
+            body.put(isReasoningOrNewModel(model) ? "max_completion_tokens" : "max_tokens",  ReviewConstants.REVIEW_MAX_TOKENS);
         }
         return body;
     }

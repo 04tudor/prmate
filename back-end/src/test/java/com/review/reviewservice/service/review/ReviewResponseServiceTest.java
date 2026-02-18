@@ -163,6 +163,72 @@ class ReviewResponseServiceTest {
     }
 
     @Test
+    void shouldRecoverTruncatedJsonArray() {
+        // Simulate a truncated AI response where JSON is cut off mid-way
+        String content = """
+            ## Code Review
+            
+            Score: 45 - Good overall structure.
+            
+            [
+              {
+                "path": "src/main/java/Service.java",
+                "lineNumber": 42,
+                "comment": "Use BigDecimal for financial calculations. (Claude Sonnet 4)"
+              },
+              {
+                "path": "src/main/java/Controller.java",
+                "lineNumber": 15,
+                "comment": "Method lacks @Transactional annotation. (Claude Sonnet 4)"
+              },
+              {
+                "path": "src/main/java/Config.java",
+                "lineNumber": 68,
+                "comment": "CSRF is disabled but app uses session-based auth. (Claude Sonnet 4)"
+              },
+              {
+                "path": "src/main/java/Filter.java",
+                "lineNumber": 167,
+                "comment":
+            """;
+        // Note: JSON is truncated - no closing ] and last comment is incomplete
+
+        FileData file1 = new FileData("src/main/java/Service.java", "line1\n".repeat(50));
+        FileData file2 = new FileData("src/main/java/Controller.java", "line1\n".repeat(20));
+        FileData file3 = new FileData("src/main/java/Config.java", "line1\n".repeat(70));
+        FileData file4 = new FileData("src/main/java/Filter.java", "line1\n".repeat(170));
+
+        List<FileData> files = List.of(file1, file2, file3, file4);
+
+        String rawResponse = """
+            {
+              "choices": [
+                {
+                  "message": {
+                    "content": %s
+                  }
+                }
+              ],
+              "usage": {
+                "prompt_tokens": 10000,
+                "completion_tokens": 4096
+              }
+            }
+            """.formatted(escapeJsonString(content));
+
+        ReviewResult result = service.process(rawResponse, "OpenAI", BigDecimal.valueOf(0.10), 10000, 4096, files);
+
+        // Should recover at least the 3 complete comments
+        assertTrue(result.getInlineComments().size() >= 3,
+                "Should recover at least 3 complete inline comments from truncated JSON, got: " + result.getInlineComments().size());
+
+        // The incomplete 4th comment should be skipped
+        String feedback = result.getGeneralFeedback();
+        assertFalse(feedback.contains("\"path\""), "General feedback should not contain JSON");
+        assertTrue(feedback.contains("Score: 45"), "General feedback should preserve score");
+    }
+
+    @Test
     void shouldRemoveFencedJsonBlockFromGeneralFeedback() {
         String content = """
             ## Code Review

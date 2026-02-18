@@ -81,7 +81,7 @@ export default function LoginPage() {
         <Footer theme={theme} />
 
         {/* Animations */}
-        <style jsx global>{`
+        <style>{`
           @keyframes gradient-x {
             0%, 100% { background-position: 0% 50%; }
             50% { background-position: 100% 50%; }

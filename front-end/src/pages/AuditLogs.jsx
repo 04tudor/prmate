@@ -40,12 +40,9 @@ export default function AuditLogs() {
                 const u = await getUserInfo();
                 if (u && u.username) {
                     setUser(u);
-                } else {
-                    navigate('/login');
                 }
             } catch (err) {
                 console.log('Not logged in');
-                navigate('/login');
             }
         }
         fetchUser();
@@ -429,11 +426,11 @@ export default function AuditLogs() {
                             <span>Filter</span>
                         </button>
                         <button
-                            onClick={() => handleCleanup(10)}
+                            onClick={() => handleCleanup(5)}
                             className={`px-4 py-2 rounded-lg flex items-center space-x-2 border ${theme === 'light' ? 'border-red-600 text-red-600 hover:bg-red-600 hover:text-white' : 'border-red-500 text-red-500 hover:bg-red-500 hover:text-white'} transition-all`}
                         >
                             <Trash2 size={18} />
-                            <span>Cleanup (10d)</span>
+                            <span>Cleanup (5)</span>
                         </button>
                     </div>
                     <div className="flex items-center space-x-2">
@@ -649,7 +646,7 @@ export default function AuditLogs() {
 
             </AppLayout>
             {/* Global Styles */}
-            <style jsx global>{`
+            <style>{`
                 @keyframes gradient-x {
                     0%, 100% { background-position: 0% 50%; }
                     50% { background-position: 100% 50%; }

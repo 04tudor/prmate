@@ -3,9 +3,9 @@ package com.review.reviewservice.dto;
 import java.time.LocalDateTime;
 
 public record UserStatsDto(
-        int totalFeedbacks,
+        int totalReviews,
         double avgCommentLength,
-        int distinctRepoCount,
+        int distinctRepos,
         LocalDateTime lastFeedbackAt,
         double avgRate
 ) {}

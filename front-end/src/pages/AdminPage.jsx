@@ -23,11 +23,9 @@ export default function AdminPage() {
         async function fetchData() {
             try {
                 const userData = await getUserInfo();
-                if (!userData || !userData.username) {
-                    throw new Error('401');
-                }
 
-                // Check if user is super admin
+                if (!userData || !userData.username) return;
+
                 if (!userData.isSuperAdmin) {
                     setError('Access denied. Super admin privileges required.');
                     setTimeout(() => navigate('/dashboard'), 2000);
@@ -38,8 +36,8 @@ export default function AdminPage() {
                 await loadUsers();
             } catch (err) {
                 console.error('Error fetching data:', err);
-                setError('Please log in to access this page.');
-                setTimeout(() => navigate('/login'), 2000);
+                setError('Something went wrong. Please try again.');
+                setTimeout(() => navigate('/dashboard'), 2000);
             } finally {
                 setLoading(false);
             }
@@ -334,7 +332,7 @@ export default function AdminPage() {
 
             </AppLayout>
 
-            <style jsx global>{`
+            <style>{`
                 @keyframes gradient-x {
                     0%, 100% { background-position: 0% 50%; }
                     50% { background-position: 100% 50%; }

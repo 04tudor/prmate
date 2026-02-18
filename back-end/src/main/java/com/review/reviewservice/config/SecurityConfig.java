@@ -84,6 +84,7 @@ public class SecurityConfig {
                         .requestMatchers("/repositories/**").authenticated()
                         .requestMatchers("/prompts/**").authenticated()
                         .requestMatchers("/settings/**").authenticated()
+                        .requestMatchers("/statistics/**").authenticated()
 
                         .requestMatchers("/admin/audit/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/admin/prompts/**").hasRole("SUPER_ADMIN")

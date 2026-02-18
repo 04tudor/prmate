@@ -9,9 +9,9 @@ public final class RequestLoggingConstants {
             "/audit",
             "/ws-feedback"
     );
-    public static final int MAX_BODY_SIZE = 500_000; // 500KB în loc de 50KB
+    public static final int MAX_BODY_SIZE = 500_000; // 500KB in loc de 50KB
 
-    public static final int TRUNCATE_SIZE = 10_000;  // 10KB în loc de 4KB
+    public static final int TRUNCATE_SIZE = 10_000;  // 10KB in loc de 4KB
 
     private RequestLoggingConstants() {
         throw new UnsupportedOperationException("Constants class - cannot be instantiated");

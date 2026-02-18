@@ -5,8 +5,8 @@ import com.review.reviewservice.constants.PromptConstants;
 import com.review.reviewservice.dto.bitbucket.FileData;
 import com.review.reviewservice.dto.ai.MessageDto;
 import com.review.reviewservice.dto.bitbucket.ReviewResult;
-import com.review.reviewservice.service.AiClientService;
-import com.review.reviewservice.service.AiPromptService;
+import com.review.reviewservice.service.ai.AiClientService;
+import com.review.reviewservice.service.ai.AiPromptService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -62,7 +63,7 @@ public class CodeReviewService {
 
             List<String> fileMessages = files.stream()
                     .filter(f -> f.getPath() != null && f.getContent() != null)
-                    .map(f -> "File: " + f.getPath() + "\n```\n" + f.getContent() + "\n```")
+                    .map(f -> formatFileWithLineNumbers(f, includeInlineComments))
                     .collect(Collectors.toList());
 
             log.info("Starting code review for {} files with {} aspects", files.size(), aspects.size());
@@ -77,9 +78,7 @@ public class CodeReviewService {
                 inputTokens = estimateInputTokens(systemPrompt, files);
             }
 
-            BigDecimal cost = BigDecimal.valueOf(
-                    PriceConstants.calculateCost(aiName, model, inputTokens, outputTokens)
-            );
+            BigDecimal cost = PriceConstants.calculateCost(aiName, model, inputTokens, outputTokens);
 
             log.info("Review completed: {} input tokens, {} output tokens, cost: ${}",
                     inputTokens, outputTokens, cost);
@@ -146,10 +145,78 @@ public class CodeReviewService {
             if (file.getContent() != null) {
                 totalChars += file.getContent().length();
             }
-            totalChars += 40; // símbolos (File:, ```java\n, \n``` etc.)
+            totalChars += 40;
         }
 
         return Math.max(1, totalChars / 4);
+    }
+
+
+    private String formatFileWithLineNumbers(FileData file, boolean includeLineNumbers) {
+        String[] lines = file.getContent().split("\n", -1);
+
+        if (includeLineNumbers && file.hasDiffMapping()) {
+            return formatDiffLinesOnly(file, lines);
+        }
+
+        final int MAX_LINES = 200;
+        StringBuilder sb = new StringBuilder();
+        sb.append("File: ").append(file.getPath()).append("\n```\n");
+
+        int linesToShow = Math.min(lines.length, MAX_LINES);
+        for (int i = 0; i < linesToShow; i++) {
+            if (includeLineNumbers) {
+                sb.append(String.format("%4d | %s\n", i + 1, lines[i]));
+            } else {
+                sb.append(lines[i]).append("\n");
+            }
+        }
+
+        if (lines.length > MAX_LINES) {
+            sb.append(String.format("... (%d more lines truncated)\n", lines.length - MAX_LINES));
+        }
+
+        sb.append("```");
+        return sb.toString();
+    }
+
+    private String formatDiffLinesOnly(FileData file, String[] lines) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("File: ").append(file.getPath()).append("\n");
+        sb.append("(Only changed lines shown - use * lines for inline comments)\n```\n");
+
+        Set<Integer> commentableLines = file.getCommentableLines();
+
+        Set<Integer> linesToShow = new java.util.TreeSet<>();
+        for (int lineNum : commentableLines) {
+            for (int i = Math.max(1, lineNum - 1); i <= Math.min(lines.length, lineNum + 1); i++) {
+                linesToShow.add(i);
+            }
+        }
+
+        // Limit total lines shown per file
+        final int MAX_DIFF_LINES = 150;
+        int count = 0;
+        int lastShownLine = 0;
+
+        for (int lineNum : linesToShow) {
+            if (count >= MAX_DIFF_LINES) {
+                sb.append("... (more changes truncated)\n");
+                break;
+            }
+
+            if (lastShownLine > 0 && lineNum > lastShownLine + 1) {
+                sb.append("     ...\n");
+            }
+
+            String prefix = commentableLines.contains(lineNum) ? "*" : " ";
+            sb.append(String.format("%s%4d | %s\n", prefix, lineNum, lines[lineNum - 1]));
+            lastShownLine = lineNum;
+            count++;
+        }
+
+        sb.append("```");
+        return sb.toString();
     }
 
     private String getCurrentUsername() {

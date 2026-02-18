@@ -3,9 +3,10 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { FaChartLine, FaSun, FaMoon } from 'react-icons/fa';
 import {
     BarChart3, FileText, Logs, Settings, Settings2,
-    ChevronLeft, LogOut, SunMoon, HelpCircle
+    ChevronLeft, LogOut, SunMoon, HelpCircle, LayoutDashboard
 } from 'lucide-react';
 import { logoutUser } from '../api/user';
+
 
 export default function SideBarMenu({ user, theme, isOpen, onToggle, onThemeChange }) {
     const navigate = useNavigate();
@@ -145,10 +146,17 @@ export default function SideBarMenu({ user, theme, isOpen, onToggle, onThemeChan
                         <button onClick={() => navigate('/dashboard')}
                                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
                                 transition-all duration-200 ${navBtn('/dashboard')}`}>
-                            <BarChart3 size={20} />
+                            <LayoutDashboard size={20} />
                             <span>Dashboard</span>
                         </button>
 
+                        {/* Dashboard */}
+                        <button onClick={() => navigate('/statistics')}
+                                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
+                                transition-all duration-200 ${navBtn('/statistics')}`}>
+                            <BarChart3 size={20} />
+                            <span>Statistics</span>
+                        </button>
                         {/* Project Analysis */}
                         <button onClick={() => navigate('/project-analysis')}
                                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg

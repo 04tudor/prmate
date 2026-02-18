@@ -24,24 +24,21 @@ export default function InstructionsPage() {
     async function fetchData() {
       try {
         const userData = await getUserInfo();
-        if (!userData || !userData.username) {
-          throw new Error('401');
-        }
+
+        if (!userData || !userData.username) return;
+
         setUser(userData);
 
         try {
           const data = await getActiveWebhookToken();
           setWebhookToken(data.token || null);
         } catch (tokenErr) {
-          console.error("Eroare webhook token:", tokenErr);
+          console.error("Error Webhook Token:", tokenErr);
           setWebhookToken(null);
         }
       } catch (err) {
-        console.error('Error fetching user data:', {
-          message: err.message,
-          status: err.status
-        });
-        setError('Please log in to access this page.');
+        console.error('Error fetching user data:', err);
+        setError('Something went wrong. Please try again.');
       } finally {
         setLoading(false);
       }
@@ -205,7 +202,7 @@ export default function InstructionsPage() {
         </AppLayout>
 
       {/* Animations and Styles */}
-      <style jsx global>{`
+      <style>{`
         @keyframes gradient-x {
           0%, 100% { background-position: 0% 50%; }
           50% { background-position: 100% 50%; }

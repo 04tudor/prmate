@@ -13,8 +13,8 @@ import com.review.reviewservice.mapper.FeedbackMapper;
 import com.review.reviewservice.model.entity.Feedback;
 import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.repository.FeedbackRepository;
-import com.review.reviewservice.service.AiClientService;
-import com.review.reviewservice.service.AiPromptService;
+import com.review.reviewservice.service.ai.AiClientService;
+import com.review.reviewservice.service.ai.AiPromptService;
 import com.review.reviewservice.service.RepositoryService;
 import com.review.reviewservice.service.bitbucket.BitbucketService;
 import lombok.RequiredArgsConstructor;
@@ -169,9 +169,7 @@ public class ProjectAuditService {
                 inputTokens = estimateInputTokens(systemPrompt, auditContent);
             }
 
-            BigDecimal cost = BigDecimal.valueOf(
-                    PriceConstants.calculateCost(context.aiType(), context.modelName(), inputTokens, outputTokens)
-            );
+            BigDecimal cost = PriceConstants.calculateCost(context.aiType(), context.modelName(), inputTokens, outputTokens);
 
             log.info("Audit tokens - input: {}, output: {}, cost: ${}", inputTokens, outputTokens, cost);
 

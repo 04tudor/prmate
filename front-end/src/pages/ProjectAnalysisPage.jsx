@@ -100,7 +100,6 @@ export default function ProjectAnalysisPage() {
                 setUser(userDto);
 
                 if (!userDto) {
-                    navigate('/login', { replace: true });
                     return;
                 }
 
@@ -729,7 +728,7 @@ export default function ProjectAnalysisPage() {
 
             </AppLayout>
             {/* Global Styles */}
-            <style jsx global>{`
+            <style>{`
                 @keyframes gradient-x {
                     0%, 100% { background-position: 0% 50%; }
                     50% { background-position: 100% 50%; }

@@ -1,4 +1,4 @@
-package com.review.reviewservice.service;
+package com.review.reviewservice.service.ai;
 
 import com.review.reviewservice.dto.ai.MessageDto;
 import com.review.reviewservice.service.review.CodeReviewService;

@@ -3,7 +3,7 @@ package com.review.reviewservice.controller;
 import com.review.reviewservice.dto.ai.CreatePromptRequest;
 import com.review.reviewservice.dto.ai.UpdatePromptRequest;
 import com.review.reviewservice.model.entity.AiPrompt;
-import com.review.reviewservice.service.AiPromptService;
+import com.review.reviewservice.service.ai.AiPromptService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;

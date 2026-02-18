@@ -47,20 +47,30 @@ public final class PromptConstants {
             """;
 
     public static final String DEFAULT_INLINE_COMMENTS_PROMPT = """
-             Inline Comments
-                        For each file, provide specific, concise comments tied to exact line numbers where improvements are needed.
-                        Use the following JSON format for inline comments:
-                        ```json
-                        [
-                          {
-                            "path": "file/path",
-                            "lineNumber": 42,
-                            "comment": "Short, actionable comment (1 sentence) - (Your ai Name and model)."
-                          }
-                        ]
-                        ```
-                        Ensure line numbers are accurate based on the provided file content.
-                        If no inline comments are needed for a file, return an empty array.
+            ## Inline Comments
+            
+            IMPORTANT: Each file is shown with line numbers in format "  42 | code here".
+            Lines marked with "*" (like "*  42 | code") are in the diff and CAN receive inline comments.
+            
+            For inline comments, use ONLY the line numbers shown in the file listing.
+            Use this exact JSON format:
+            
+            ```json
+            [
+              {
+                "path": "exact/file/path.ext",
+                "lineNumber": 42,
+                "comment": "Short, actionable comment (1 sentence). (AI_NAME MODEL)"
+              }
+            ]
+            ```
+            
+            RULES:
+            - Use the EXACT line number shown before the | character
+            - Prefer lines marked with * (these are in the diff)
+            - Each comment must be 1 sentence, actionable
+            - Include your AI name and model in each comment
+            - Return empty array [] if no issues found
             """;
 
     public static final String DEFAULT_PROJECT_ANALYSIS_PROMPT = """

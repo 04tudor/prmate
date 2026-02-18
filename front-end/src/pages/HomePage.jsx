@@ -48,6 +48,7 @@ export default function HomePage() {
   const handleLogout = async () => {
     try {
       await logoutUser();
+      setUser(null);
       navigate('/');
     } catch (err) {
       console.error('Logout error:', err);
@@ -260,7 +261,7 @@ function reviewPR(changes) {
         <Footer theme={theme}/>
 
       {/* Custom Tailwind Animations */}
-      <style jsx global>{`
+      <style>{`
         @keyframes gradient-x {
           0%, 100% { background-position: 0% 50%; }
           50% { background-position: 100% 50%; }

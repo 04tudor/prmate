@@ -6,6 +6,9 @@ export const AI_MODELS = [
     { id: 4, ai: 'Anthropic', model: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' },
     { id: 5, ai: 'Anthropic', model: 'claude-opus-4-5-20251101', label: 'Claude Opus 4.5' },
     { id: 6, ai: 'Anthropic', model: 'claude-opus-4-6', label: 'Claude Opus 4.6' },
+    { id: 7, ai: 'Gemini', model: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+    { id: 8, ai: 'Gemini', model: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+    { id: 9, ai: 'Gemini', model: 'gemini-3-deep-think', label: 'Gemini 3 Flash' },
 ];
 
 export const PROMPT_KEY = [

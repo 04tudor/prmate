@@ -12,6 +12,7 @@ import { useEffect } from 'react';
 import ProjectAnalysisPage from '../pages/ProjectAnalysisPage';
 import AdminPage from '../pages/AdminPage';
 import { LayoutProvider } from '../contexts/LayoutContext';
+import StatisticsPage from "../pages/StatisticsPage";
 
 
 function AuthenticatedLayout() {
@@ -66,6 +67,14 @@ function AppRoutes() {
                         element={
                             <ProtectedRoute isAuthenticated={isAuthenticated}>
                                 <InstructionsPage />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/statistics"
+                        element={
+                            <ProtectedRoute isAuthenticated={isAuthenticated}>
+                                <StatisticsPage />
                             </ProtectedRoute>
                         }
                     />

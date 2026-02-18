@@ -1,6 +1,13 @@
 package com.review.reviewservice.constants;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 public final class PriceConstants {
+
+    private static final int COST_SCALE = 6;
+
+    private static final BigDecimal ONE_MILLION = new BigDecimal("1000000");
 
     // Default
     public static final double DEFAULT_INPUT_PER_1M  = 2.50;
@@ -26,22 +33,48 @@ public final class PriceConstants {
     public static final double ANTHROPIC_CLAUDE_HAIKU_INPUT_PER_1M   = 1.00;
     public static final double ANTHROPIC_CLAUDE_HAIKU_OUTPUT_PER_1M  = 5.00;
 
+    // Gemini 3 Pro Preview: $2.00 input / $12.00 output per 1M tokens
+    public static final double GEMINI_3_PRO_INPUT_PER_1M  = 2.00;
+    public static final double GEMINI_3_PRO_OUTPUT_PER_1M = 12.00;
+
+    // Gemini 3 DEEP THINK acelasi pret ca pro: $2.00 input / $12.00 output per 1M tokens
+    public static final double GEMINI_3_DEEP_THINK_INPUT_PER_1M  = 2.00;
+    public static final double GEMINI_3_DEEP_THINK_OUTPUT_PER_1M = 12.00;
+
+    // Gemini 3 Flash Preview: $0.50 input / $3.00 output per 1M tokens
+    public static final double GEMINI_3_FLASH_INPUT_PER_1M  = 0.50;
+    public static final double GEMINI_3_FLASH_OUTPUT_PER_1M = 3.00;
 
 
     public static double getInputPrice(String aiNameLower, String modelLower) {
+
         if (aiNameLower.contains("anthropic") || aiNameLower.contains("claude")) {
             if (modelLower.contains("opus"))    return ANTHROPIC_CLAUDE_OPUS_INPUT_PER_1M;
             if (modelLower.contains("haiku"))   return ANTHROPIC_CLAUDE_HAIKU_INPUT_PER_1M;
             return ANTHROPIC_CLAUDE_SONNET_INPUT_PER_1M; // default Sonnet
         }
 
-
-        if (modelLower.contains("gpt-4o-mini") || modelLower.contains("4o-mini")) {
-            return OPENAI_GPT4O_MINI_INPUT_PER_1M;
+        if (aiNameLower.contains("openai") || aiNameLower.contains("chatgpt")
+                || aiNameLower.contains("gpt")) {
+            if (modelLower.contains("gpt-4o-mini") || modelLower.contains("4o-mini"))
+                return OPENAI_GPT4O_MINI_INPUT_PER_1M;
+            if (modelLower.contains("gpt-5.2") || modelLower.contains("5.2")
+                    || modelLower.contains("latest"))
+                return OPENAI_GPT5_2_INPUT_PER_1M;
+            return DEFAULT_INPUT_PER_1M;
         }
 
-        if (modelLower.contains("gpt-5.2") || modelLower.contains("5.2") || modelLower.contains("latest")) {
-            return OPENAI_GPT5_2_INPUT_PER_1M;
+        if (aiNameLower.contains("gemini") || aiNameLower.contains("google")) {
+            if (modelLower.contains("deep-think") || modelLower.contains("deepthink"))
+                return GEMINI_3_DEEP_THINK_INPUT_PER_1M;
+            if (modelLower.contains("3-pro") || modelLower.contains("3 pro"))
+                return GEMINI_3_PRO_INPUT_PER_1M;
+            if (modelLower.contains("3-flash") || modelLower.contains("3 flash")
+                    || modelLower.contains("3flash"))
+                return GEMINI_3_FLASH_INPUT_PER_1M;
+
+            //default gemini
+            return GEMINI_3_FLASH_INPUT_PER_1M;
         }
 
         return DEFAULT_INPUT_PER_1M;
@@ -54,35 +87,54 @@ public final class PriceConstants {
             return ANTHROPIC_CLAUDE_SONNET_OUTPUT_PER_1M;
         }
 
-
-        if (modelLower.contains("gpt-4o-mini") || modelLower.contains("4o-mini")) {
-            return OPENAI_GPT4O_MINI_OUTPUT_PER_1M;
+        if (aiNameLower.contains("openai") || aiNameLower.contains("chatgpt")
+                || aiNameLower.contains("gpt")) {
+            if (modelLower.contains("gpt-4o-mini") || modelLower.contains("4o-mini"))
+                return OPENAI_GPT4O_MINI_OUTPUT_PER_1M;
+            if (modelLower.contains("gpt-5.2") || modelLower.contains("5.2")
+                    || modelLower.contains("latest"))
+                return OPENAI_GPT5_2_OUTPUT_PER_1M;
+            return DEFAULT_OUTPUT_PER_1M;
         }
 
-        if (modelLower.contains("gpt-5.2") || modelLower.contains("5.2") || modelLower.contains("latest")) {
-            return OPENAI_GPT5_2_OUTPUT_PER_1M;
+        if (aiNameLower.contains("gemini") || aiNameLower.contains("google")) {
+            if (modelLower.contains("deep-think") || modelLower.contains("deepthink"))
+                return GEMINI_3_DEEP_THINK_OUTPUT_PER_1M;
+            if (modelLower.contains("3-pro") || modelLower.contains("3 pro"))
+                return GEMINI_3_PRO_OUTPUT_PER_1M;
+            if (modelLower.contains("3-flash") || modelLower.contains("3 flash")
+                    || modelLower.contains("3flash"))
+                return GEMINI_3_FLASH_OUTPUT_PER_1M;
+            return GEMINI_3_FLASH_OUTPUT_PER_1M;
         }
 
         return DEFAULT_OUTPUT_PER_1M;
     }
 
-    public static double calculateCost(String aiName, String model, int inputTokens, int outputTokens) {
-        if (inputTokens < 0 || outputTokens < 0) {
-            return 0.0;
-        }
+    public static BigDecimal calculateCost(String aiName, String model, int inputTokens, int outputTokens) {
+        if (inputTokens < 0 || outputTokens < 0) return BigDecimal.ZERO;
+
         String lowerAiName = (aiName != null ? aiName.toLowerCase() : "").trim();
         String lowerModel  = (model  != null ? model.toLowerCase()  : "").trim();
 
-        double inputPricePer1M  = getInputPrice(lowerAiName, lowerModel);
-        double outputPricePer1M = getOutputPrice(lowerAiName, lowerModel);
+        BigDecimal inputTokensBD = new BigDecimal(inputTokens);
+        BigDecimal outputTokensBD = new BigDecimal(outputTokens);
 
-        double inputCost  = (inputTokens  / 1_000_000.0) * inputPricePer1M;
-        double outputCost = (outputTokens / 1_000_000.0) * outputPricePer1M;
+        BigDecimal inputPricePer1M = BigDecimal.valueOf(getInputPrice(lowerAiName, lowerModel));
+        BigDecimal outputPricePer1M = BigDecimal.valueOf(getOutputPrice(lowerAiName, lowerModel));
 
-        return inputCost + outputCost;
+        BigDecimal inputCost = inputTokensBD
+                .multiply(inputPricePer1M)
+                .divide(ONE_MILLION, COST_SCALE, RoundingMode.HALF_UP);
+
+        BigDecimal outputCost = outputTokensBD
+                .multiply(outputPricePer1M)
+                .divide(ONE_MILLION, COST_SCALE, RoundingMode.HALF_UP);
+
+        return inputCost.add(outputCost);
     }
+
     private PriceConstants() {
         throw new UnsupportedOperationException("Constants class - cannot be instantiated");
     }
-
 }
