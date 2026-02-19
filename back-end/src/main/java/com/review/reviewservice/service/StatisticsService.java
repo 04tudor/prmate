@@ -57,7 +57,8 @@ public class StatisticsService {
                 req.username(),
                 totalCost,
                 (long) results.size(),
-                req.date(),
+                req.startDate(),
+                req.endDate(),
                 req.model(),
                 req.status(),
                 req.feedbackType(),
@@ -72,11 +73,20 @@ public class StatisticsService {
             if (req.username() != null) {
                 predicates.add(cb.equal(root.get("reviewedByUsername"), req.username()));
             }
-            if (req.date() != null) {
-                LocalDateTime startOfDay = req.date().atStartOfDay();
-                LocalDateTime endOfDay = req.date().atTime(23, 59, 59, 999999999);
-                predicates.add(cb.between(root.get("createdAt"), startOfDay, endOfDay));
+
+            if (req.startDate() != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("createdAt"),
+                        req.startDate().atStartOfDay()
+                ));
             }
+            if (req.endDate() != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("createdAt"),
+                        req.endDate().atTime(23, 59, 59, 999_999_999)
+                ));
+            }
+
             if (req.model() != null) {
                 predicates.add(cb.equal(root.get("model"), req.model()));
             }
@@ -98,5 +108,4 @@ public class StatisticsService {
     public List<String> getDistinctRepos(String username) {
         return feedbackRepository.findDistinctRepoFullNamesByReviewedByUsername(username);
     }
-
 }

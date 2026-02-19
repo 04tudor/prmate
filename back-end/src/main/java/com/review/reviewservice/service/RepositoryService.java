@@ -86,6 +86,27 @@ public class RepositoryService {
                 .filter(r -> r.getUser().equals(user))
                 .orElseThrow(() -> new IllegalArgumentException(StringConstants.REPOSITORY_NOT_FOUND+repoId));
 
+        applyConfigToRepository(repo, configDto);
+
+        return repositoryMapper.toDto(repositoryRepository.save(repo));
+    }
+
+    @Transactional
+    public List<RepositoryDto> updateConfigForAll(String username, RepositoryConfigDto configDto) {
+        User user = getUserByUsername(username);
+        List<RepositoryEntity> repos = repositoryRepository.findAllByUser(user);
+
+        for (RepositoryEntity repo : repos) {
+            applyConfigToRepository(repo, configDto);
+        }
+
+        List<RepositoryEntity> savedRepos = repositoryRepository.saveAll(repos);
+        return savedRepos.stream()
+                .map(repositoryMapper::toDto)
+                .toList();
+    }
+
+    private void applyConfigToRepository(RepositoryEntity repo, RepositoryConfigDto configDto) {
         if (configDto.aiModel() != null &&
                 configDto.aiModel().getAi() != null &&
                 configDto.aiModel().getModel() != null) {
@@ -103,8 +124,7 @@ public class RepositoryService {
                     });
 
             repo.setAiModel(managedAiModel);
-        } else {
-            repo.setAiModel(null);
+        } else if (configDto.aiModel() == null) {
         }
 
         if (configDto.reviewAspects() != null) {
@@ -116,8 +136,6 @@ public class RepositoryService {
         }
 
         repo.setLastConfigUpdatedAt(LocalDateTime.now());
-
-        return repositoryMapper.toDto(repositoryRepository.save(repo));
     }
 
     private User getUserByUsername(String username) {

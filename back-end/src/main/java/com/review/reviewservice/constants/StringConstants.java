@@ -19,7 +19,7 @@ public final class StringConstants {
     public static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm 'EET'");
 
     public static final String DEFAULT_REPOSITORY_AI_NAME = "Anthropic";
-    public static final String DEFAULT_REPOSITORY_AI_MODEL = "claude-opus-4-5-20251101";
+    public static final String DEFAULT_REPOSITORY_AI_MODEL = "claude-opus-4-6";
 
     public static final String DEFAULT_AI_MODEL_NOT_FOUND = "Default AI model not found";
 

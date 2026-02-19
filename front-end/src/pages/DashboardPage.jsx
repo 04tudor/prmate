@@ -6,13 +6,14 @@ import { FeedbackFilters } from '../components/FeedbackFilters';
 import { Pagination, PaginationSimple } from '../components/Pagination';
 import { getUserInfo } from '../api/user';
 import { retryFailedFeedback } from '../api/feedback';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { FaCheckCircle } from 'react-icons/fa';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 
 import AppLayout from '../components/AppLayout';
 import ChatWindow from '../components/ChatWindow';
+import Footer from "../components/Footer";
 
 export default function DashboardPage() {
     const [user, setUser] = useState(null);
@@ -321,62 +322,8 @@ export default function DashboardPage() {
                     onError={setError}
                 />
 
-                {/* Footer */}
-                <footer className={`relative z-10 backdrop-blur-lg border-t py-8 mt-16
-                    ${theme === 'light' ? 'bg-white/70 border-black/10' : 'bg-black/70 border-white/10'}`}>
-                    <div className="container mx-auto px-6 sm:px-10 text-center">
-                        <div className={`text-sm ${theme === 'light' ? 'text-black/50' : 'text-white/50'}`}>
-                            © {new Date().getFullYear()} Code Review Hub. All rights reserved.
-                        </div>
-                    </div>
-                </footer>
-
+                <Footer theme={theme} user={user} />
             </AppLayout>
-
-            {/* Global Styles */}
-            <style>{`
-                @keyframes gradient-x {
-                    0%, 100% { background-position: 0% 50%; }
-                    50% { background-position: 100% 50%; }
-                }
-                .animate-gradient-x {
-                    background-size: 200% 200%;
-                    animation: gradient-x 15s ease infinite;
-                }
-                @keyframes fade-in {
-                    0% { opacity: 0; margin-top: -10px; }
-                    100% { opacity: 1; margin-top: 0; }
-                }
-                .animate-fade-in { animation: fade-in 0.3s ease-out; }
-
-                .overflow-y-auto { scroll-behavior: smooth; }
-                .overflow-y-auto::-webkit-scrollbar { width: 6px; }
-                .overflow-y-auto::-webkit-scrollbar-track {
-                    background: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
-                    border-radius: 3px;
-                }
-                .overflow-y-auto::-webkit-scrollbar-thumb {
-                    background: ${theme === 'light' ? '#d1d5db' : '#4b5563'};
-                    border-radius: 3px;
-                }
-                .overflow-y-auto::-webkit-scrollbar-thumb:hover {
-                    background: ${theme === 'light' ? '#9ca3af' : '#6b7280'};
-                }
-                .prose h1,.prose h2,.prose h3,.prose h4,.prose h5,.prose h6 {
-                    color: ${theme === 'light' ? '#1f2937' : '#ffffff'};
-                }
-                .prose p,.prose li { color: ${theme === 'light' ? '#4b5563' : '#d1d5db'}; }
-                .prose code {
-                    background-color: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
-                    color: ${theme === 'light' ? '#1f2937' : '#f3f4f6'};
-                    padding: 0.2em 0.4em;
-                    border-radius: 0.25rem;
-                }
-                .prose pre {
-                    background-color: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
-                    color: ${theme === 'light' ? '#1f2937' : '#f3f4f6'};
-                }
-            `}</style>
         </div>
     );
 }

@@ -25,31 +25,26 @@ public class WebhookTokenService {
     @Transactional
     public WebhookToken getOrCreateActiveToken(User user) {
 
-        // Dezactivăm TOATE tokenurile existente ale utilizatorului
         List<WebhookToken> all = webhookTokenRepository.findAllByUser(user);
         all.forEach(t -> t.setActive(false));
-        webhookTokenRepository.saveAll(all);   // salvăm dezactivarea
+        webhookTokenRepository.saveAll(all);
 
-        // Generăm întotdeauna unul nou
         String newTokenValue = UUID.randomUUID().toString();
         WebhookToken newToken = createNewToken(newTokenValue, user);
 
-        // Salvăm noul token activ
         webhookTokenRepository.save(newToken);
 
         return newToken;
     }
 
-    /**
-     * Paste token din UI:
-     * - dacă există → îl activăm
-     * - dacă nu → îl creăm
-     */
     @Transactional
     public WebhookToken activateSpecificToken(String token, User user) {
 
-        UUID.fromString(token);  // aruncă excepție dacă nu e UUID valid
-
+        try {
+            UUID.fromString(token);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Invalid Token  " + token);
+        }
         List<WebhookToken> all = webhookTokenRepository.findAllByUser(user);
         all.forEach(t -> t.setActive(false));
 
@@ -60,9 +55,8 @@ public class WebhookTokenService {
             result = existing.get();
             result.setActive(true);
         } else {
-            // IMPORTANT: NU cream token nou cu valoare introdusă de user
             throw new BadRequestException(
-                    "Token-ul specificat nu există. Folosiți doar tokenuri generate de sistem.");
+                    "Specified token not found for user " + user.getUsername() + ": " + token);
         }
 
         webhookTokenRepository.saveAll(all);

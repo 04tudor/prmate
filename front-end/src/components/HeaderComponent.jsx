@@ -69,11 +69,25 @@ export default function HeaderComponent({
 
                 <Link
                     to="/dashboard"
-                    className={`text-xl sm:text-2xl font-bold tracking-wider transition-all duration-300
-                        overflow-hidden whitespace-nowrap no-underline hover:opacity-80
-                        ${theme === 'light' ? 'text-black' : 'text-white'}
-                        ${sidebarOpen ? 'opacity-0 max-w-0 pointer-events-none' : 'opacity-100 max-w-xs'}`}>
-                    Code Review Hub
+                    style={{ textDecoration: 'none' }}
+                    className={`transition-all duration-300 overflow-hidden whitespace-nowrap
+        hover:opacity-80 flex items-center gap-3
+        ${sidebarOpen ? 'opacity-0 max-w-0 pointer-events-none' : 'opacity-100 max-w-xs'}`}>
+                    <img
+                        src={theme === 'light' ? '/favicon-white.svg' : '/favicon.svg'}
+                        alt=""
+                        className="h-12 w-12 rounded-xl"
+                    />
+                    <span className="flex flex-col leading-tight">
+        <span className="text-2xl font-black tracking-tight">
+            <span className={theme === 'light' ? 'text-black' : 'text-white'}>PR</span>
+            <span style={{ color: '#6b6cf5' }}>mate</span>
+
+        </span>
+        <span className="text-xs font-medium tracking-widest uppercase bg-gradient-to-r from-purple-400 to-blue-400 bg-clip-text text-transparent">
+            Code Reviewer
+        </span>
+    </span>
                 </Link>
             </div>
 

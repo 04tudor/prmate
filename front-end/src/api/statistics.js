@@ -19,12 +19,13 @@ export async function getDistinctReposByUsername(username) {
 }
 
 export async function getCostStats(filters = {}) {
-    const { username, date, model, status, feedbackType, repoFullName } = filters;
+    const { username, startDate,endDate, model, status, feedbackType, repoFullName } = filters;
 
     const params = new URLSearchParams();
 
     if (username) params.append('username', username);
-    if (date) params.append('date', date);
+    if (startDate) params.append('startDate', startDate);
+    if (endDate) params.append('endDate', endDate);
     if (model) params.append('model', model);
     if (status) params.append('status', status);
     if (feedbackType) params.append('feedbackType', feedbackType);

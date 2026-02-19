@@ -68,13 +68,13 @@ export default function HomePage() {
     return (
         <div className={`min-h-screen flex items-center justify-center ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'}`}>
           <div className={`animate-spin rounded-full h-8 w-8 ${theme === 'light' ? 'border-t-2 border-b-2 border-blue-600' : 'border-t-2 border-b-2 border-purple-600'}`}></div>
-          <span className="ml-2">Loading...</span>
+          <span className="ml-2">Loading Home Page...</span>
         </div>
     );
   }
 
   const heroSections = [
-    { title: "Welcome to Code Review Hub", description: "Elevate your code quality with AI-powered reviews and team collaboration.", active: activeSection === 0 },
+    { title: "Welcome to PRmate Code reviewer", description: "Elevate your code quality with AI-powered reviews and team collaboration.", active: activeSection === 0 },
     { title: "Intelligent Code Review", description: "Get instant, actionable feedback powered by advanced AI models.", active: activeSection === 1 },
     { title: "Seamless Team Workflow", description: "Integrate directly with Bitbucket for automatic reviews on every pull request.", active: activeSection === 2 }
   ];
@@ -92,7 +92,7 @@ export default function HomePage() {
         {/* Navbar */}
         <nav className={`relative z-50 px-4 sm:px-6 py-4 flex justify-between items-center backdrop-blur-lg border-b ${theme === 'light' ? 'bg-white/90 border-gray-200' : 'bg-black/90 border-gray-800'}`}>
           <Link to="/" className={`text-xl sm:text-2xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'} tracking-wider hover:scale-105 transition no-underline`}>
-            Code Review Hub
+            PRmate - Code Reviewer
           </Link>
           <div className="hidden sm:flex items-center space-x-6">
             <div className="flex space-x-2">
@@ -257,24 +257,7 @@ function reviewPR(changes) {
           </div>
         </section>
 
-        {/* Footer */}
-        <Footer theme={theme}/>
-
-      {/* Custom Tailwind Animations */}
-      <style>{`
-        @keyframes gradient-x {
-          0%, 100% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-        }
-        .animate-gradient-x {
-          background-size: 200% 200%;
-          animation: gradient-x 15s ease infinite;
-        }
-
-        a {
-          text-decoration: none;
-        }
-      `}</style>
+        <Footer theme={theme} user={user} />
     </div>
   );
 }

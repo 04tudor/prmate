@@ -5,6 +5,7 @@ import { getAllAuditLogs, filterAuditLogs, cleanupAuditLogs, getAuditStats, getA
 import {Filter, Trash2, BarChart3, ChevronLeft, ChevronRight, Search, Eye} from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import  AppLayout  from '../components/AppLayout';
+import Footer from "../components/Footer";
 
 export default function AuditLogs() {
     const [user, setUser] = useState(null);
@@ -632,30 +633,9 @@ export default function AuditLogs() {
                 </div>
             </main>
 
-                <footer className={`relative z-10 backdrop-blur-lg border-t py-8 mt-16 ${
-                    theme === 'light'
-                        ? 'bg-white/70 border-black/10'
-                        : 'bg-black/70 border-white/10'
-                }`}>
-                    <div className="container mx-auto px-6 sm:px-10 text-center">
-                        <div className={`text-sm ${theme === 'light' ? 'text-black/50' : 'text-white/50'}`}>
-                            © {new Date().getFullYear()} Code Review Hub. All rights reserved.
-                        </div>
-                    </div>
-                </footer>
+                <Footer theme={theme} user={user} />
 
             </AppLayout>
-            {/* Global Styles */}
-            <style>{`
-                @keyframes gradient-x {
-                    0%, 100% { background-position: 0% 50%; }
-                    50% { background-position: 100% 50%; }
-                }
-                .animate-gradient-x {
-                    background-size: 200% 200%;
-                    animation: gradient-x 15s ease infinite;
-                }
-            `}</style>
         </div>
     );
 }

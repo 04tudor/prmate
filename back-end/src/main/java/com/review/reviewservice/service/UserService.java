@@ -38,13 +38,10 @@ public class UserService {
         this.roleRepository=roleRepository;
     }
 
-    @Transactional(readOnly = true)
     public UserDto getByUsername(String username) {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new IllegalArgumentException(StringConstants.USER_NOT_FOUND + username));
-        if (user.getPreferredAiModel() != null) {
-            user.getPreferredAiModel().getId();
-        }
+
         return userMapper.toDto(user);
     }
 

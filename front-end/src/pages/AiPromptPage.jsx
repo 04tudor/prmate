@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate , Link } from 'react-router-dom';
 import {getUserInfo} from '../api/user';
 import {
@@ -12,6 +12,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import {  FaPlus, FaSave, FaTrash, FaToggleOn } from 'react-icons/fa';
 import { PROMPT_KEY } from '../constants/StringConstants';
 import AppLayout from '../components/AppLayout';
+import Footer from "../components/Footer";
 
 const PROMPT_KEYS = PROMPT_KEY;
 
@@ -24,7 +25,6 @@ export default function PromptsPage() {
     const [editMode, setEditMode] = useState(false);
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(null);
-    const [themeOptionsOpen, setThemeOptionsOpen] = useState(false);
 
     const [formData, setFormData] = useState({
         promptTemplate: '',
@@ -34,7 +34,6 @@ export default function PromptsPage() {
 
     const navigate = useNavigate();
     const { theme, setTheme } = useTheme();
-    const dropdownRef = useRef(null);
 
     useEffect(() => {
         async function fetchUser() {
@@ -512,45 +511,9 @@ export default function PromptsPage() {
                 </div>
             </main>
 
-                {/* Footer */}
-                <footer className={`relative z-10 backdrop-blur-lg border-t py-8 mt-16
-                    ${theme === 'light' ? 'bg-white/70 border-black/10' : 'bg-black/70 border-white/10'}`}>
-                    <div className="container mx-auto px-6 sm:px-10 text-center">
-                        <div className={`text-sm ${theme === 'light' ? 'text-black/50' : 'text-white/50'}`}>
-                            © {new Date().getFullYear()} Code Review Hub. All rights reserved.
-                        </div>
-                    </div>
-                </footer>
-
+                <Footer theme={theme} user={user} />
 
             </AppLayout>
-
-            {/* Global Styles */}
-            <style>{`
-                @keyframes gradient-x {
-                    0%, 100% { background-position: 0% 50%; }
-                    50% { background-position: 100% 50%; }
-                }
-                .animate-gradient-x {
-                    background-size: 200% 200%;
-                    animation: gradient-x 15s ease infinite;
-                }
-
-                .overflow-y-auto::-webkit-scrollbar {
-                    width: 6px;
-                }
-                .overflow-y-auto::-webkit-scrollbar-track {
-                    background: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
-                    border-radius: 3px;
-                }
-                .overflow-y-auto::-webkit-scrollbar-thumb {
-                    background: ${theme === 'light' ? '#d1d5db' : '#4b5563'};
-                    border-radius: 3px;
-                }
-                .overflow-y-auto::-webkit-scrollbar-thumb:hover {
-                    background: ${theme === 'light' ? '#9ca3af' : '#6b7280'};
-                }
-            `}</style>
         </div>
     );
 }

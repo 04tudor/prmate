@@ -42,7 +42,7 @@ public class User {
     )
     private Set<Role> roles = new HashSet<>();
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "preferred_ai_model_id")
     private AiModel preferredAiModel;
 

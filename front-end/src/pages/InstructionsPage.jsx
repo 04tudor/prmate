@@ -196,29 +196,11 @@ export default function InstructionsPage() {
           </Container>
         </main>
 
-        {/* Footer */}
-        <Footer theme={theme} />
+          <Footer theme={theme} user={user} />
 
         </AppLayout>
 
-      {/* Animations and Styles */}
       <style>{`
-        @keyframes gradient-x {
-          0%, 100% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-        }
-        .animate-gradient-x {
-          background-size: 200% 200%;
-          animation: gradient-x 15s ease infinite;
-        }
-        @keyframes fade-in {
-          0% { opacity: 0; margin-top: -10px; }
-          100% { opacity: 1; margin-top: 0; }
-        }
-        .animate-fade-in {
-          animation: fade-in 0.3s ease-out;
-          will-change: opacity, margin-top;
-        }
         .card {
           background-color: transparent !important;
         }
@@ -234,9 +216,6 @@ export default function InstructionsPage() {
           overflow-wrap: break-word !important;
           display: inline-block;
           max-width: 100%;
-        }
-        html, body {
-          background-color: ${theme === 'light' ? '#ffffff' : '#000000'} !important;
         }
 
         @media (max-width: 640px) {

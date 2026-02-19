@@ -2,7 +2,6 @@ import React, { useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ChevronDown, ChevronUp, RotateCw, GitPullRequest, GitCommitHorizontal, Calendar } from 'lucide-react';
-import { Spinner } from 'react-bootstrap';
 
 
 export function FeedbackCard({
@@ -17,14 +16,18 @@ export function FeedbackCard({
     const contentRef = useRef(null);
 
     useEffect(() => {
-        if (contentRef.current) {
-            contentRef.current.style.maxHeight = isCollapsed
-                ? '0px'
-                : `${contentRef.current.scrollHeight}px`;
+        if (!contentRef.current) return;
+        if (isCollapsed) {
+            contentRef.current.style.maxHeight = '0px';
+        } else {
+            contentRef.current.style.maxHeight = 'none';
+            const height = contentRef.current.scrollHeight;
+            contentRef.current.style.maxHeight = `${height}px`;
         }
     }, [isCollapsed, feedback]);
 
     const isProjectType = feedback.isProjectAnalysis() || feedback.isProjectAudit();
+    const repoFullName = feedback.repository?.fullName;
 
     return (
         <div className={`${theme === 'light' ? 'bg-white/60' : 'bg-black/60'} border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-4`}>
@@ -33,17 +36,32 @@ export function FeedbackCard({
 
                     {/* Desktop title: date on left */}
                     <span className={`desktop-title font-semibold flex items-center gap-2 ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'}`}>
-            <Calendar size={16} />
+                        <Calendar size={16} />
                         {feedback.getFormattedDate()} {feedback.getFormattedTime()}
-          </span>
+                    </span>
 
-                    {/* Mobile title: PR or Push label */}
+                    {/* Mobile title: PR link before "by @username", fallback to getDisplayTitle */}
                     <div className="mobile-title-container flex flex-col items-start">
-            <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'}`}>
-              {feedback.getDisplayTitle()}
-            </span>
+                        <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'}`}>
+                            {feedback.isPullRequest() && feedback.prId && repoFullName
+                                ? <>
+                                    <a
+                                        href={`https://bitbucket.org/${repoFullName}/pull-requests/${feedback.prId}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="hover:underline"
+                                        onClick={e => e.stopPropagation()}
+                                    >
+                                        PR #{feedback.prId}
+                                    </a>
+                                    {' '}by @{feedback.prAuthorUsername}
+                                </>
+                                : feedback.getDisplayTitle()
+                            }
+                        </span>
                     </div>
 
+                    {/* Type badge with Bitbucket links */}
                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-2 flex items-center gap-1 ${
                         isProjectType
                             ? theme === 'light' ? 'bg-green-100 text-green-700' : 'bg-green-900/40 text-green-300'
@@ -84,7 +102,7 @@ export function FeedbackCard({
                             title="Retry failed feedback"
                         >
                             {isRetrying ? (
-                                <Spinner animation="border" size="sm" />
+                                <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white" />
                             ) : (
                                 <RotateCw size={16} />
                             )}
@@ -94,17 +112,17 @@ export function FeedbackCard({
                     {/* Collapse toggle  */}
                     <button
                         onClick={() => onToggleCollapse(feedback.id)}
-                        className={`p-2 ${theme === 'light' ? 'text-blue-700 hover:text-blue-700' : 'text-purple-600 hover:text-purple-500'}`}
+                        className={`p-2 ${theme === 'light' ? 'text-blue-700 hover:text-blue-500' : 'text-purple-600 hover:text-purple-500'}`}
                     >
                         {isCollapsed ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
                     </button>
                 </div>
             </div>
 
+            {/* Content — maxHeight gestionat exclusiv de useEffect */}
             <div
                 ref={contentRef}
                 className="overflow-hidden transition-all duration-300 ease-in-out"
-                style={{ maxHeight: isCollapsed ? '0px' : `${contentRef.current?.scrollHeight || 'auto'}px` }}
             >
                 <div className={`text-sm mb-2 mt-3 ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
                     {feedback.getDetailLine()}

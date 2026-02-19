@@ -1,10 +1,9 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { FaCheckCircle, FaSearch } from 'react-icons/fa';
-import { Spinner } from 'react-bootstrap';
 import { getUserInfo } from '../api/user';
-import { getMyRepositories, getRepositoryByFullName, updateRepositoryConfig } from '../api/repository';
+import { getMyRepositories, getRepositoryByFullName, updateRepositoryConfig, updateAllRepositoriesConfig } from '../api/repository';
 import { RepositoryConfigDto, DEFAULT_REVIEW_ASPECTS } from '../dto/RepositoryConfigDto';
 import Switch from 'react-switch';
 import { AI_MODELS } from "../constants/StringConstants";
@@ -17,6 +16,7 @@ import {
 } from "../api/webhook";
 import { getUserApiKeys, saveApiKey, deleteApiKey } from '../api/chat';
 import AppLayout from "../components/AppLayout";
+import Footer from "../components/Footer";
 
 export default function SettingsPage() {
     const [user, setUser] = useState(null);
@@ -28,8 +28,8 @@ export default function SettingsPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [successMessage, setSuccessMessage] = useState(null);
-    const [themeOptionsOpen, setThemeOptionsOpen] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [applyToAll, setApplyToAll] = useState(false);
 
     const [webhookEnabled, setWebhookEnabled] = useState(false);
     const [token, setToken] = useState(null);
@@ -52,7 +52,6 @@ export default function SettingsPage() {
     const [apiKeysLoading, setApiKeysLoading] = useState(false);
 
     const { theme, setTheme } = useTheme();
-    const navigate = useNavigate();
     const didFetchRef = useRef(false);
 
     const aiModels = AI_MODELS;
@@ -313,7 +312,7 @@ export default function SettingsPage() {
     };
 
     const handleSaveConfiguration = async () => {
-        if (!selectedRepo) {
+        if (!applyToAll && !selectedRepo) {
             setError('No repository selected.');
             setTimeout(() => setError(null), 3000);
             return;
@@ -332,9 +331,13 @@ export default function SettingsPage() {
                 reviewEnabled: reviewEnabled
             });
 
-            await updateRepositoryConfig(selectedRepo.id, configDto.toJSON());
-
-            setSuccessMessage('Configuration saved successfully!');
+            if (applyToAll) {
+                await updateAllRepositoriesConfig(configDto.toJSON());
+                setSuccessMessage(`Configuration applied to all ${repositories.length} repositories!`);
+            } else {
+                await updateRepositoryConfig(selectedRepo.id, configDto.toJSON());
+                setSuccessMessage('Configuration saved successfully!');
+            }
             setTimeout(() => setSuccessMessage(null), 3000);
         } catch (e) {
             setError('Error saving configuration.');
@@ -873,24 +876,56 @@ export default function SettingsPage() {
                                 </div>
                             </div>
 
+                            {/* Apply to All Toggle */}
+                            <div className={`mt-6 p-5 rounded-2xl border ${
+                                theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'
+                            }`}>
+                                <div className="flex items-center justify-between gap-4">
+                                    <div>
+                                        <h4 className={`font-bold text-base ${theme === 'light' ? 'text-black' : 'text-white'}`}>
+                                            Apply to All Repositories
+                                        </h4>
+                                        <p className={`text-sm mt-1 ${theme === 'light' ? 'text-black/50' : 'text-white/50'}`}>
+                                            {applyToAll
+                                                ? `Will be applied to all ${repositories.length} repositories`
+                                                : 'Will only apply to the selected repository'
+                                            }
+                                        </p>
+                                    </div>
+                                    <Switch
+                                        checked={applyToAll}
+                                        onChange={setApplyToAll}
+                                        onColor={theme === 'light' ? '#2563eb' : '#7c3aed'}
+                                        offColor={theme === 'light' ? '#d1d5db' : '#4b5563'}
+                                        uncheckedIcon={false}
+                                        checkedIcon={false}
+                                        height={24}
+                                        width={48}
+                                    />
+                                </div>
+                            </div>
+
                             {/* Save Button */}
-                            <div className="flex justify-center">
+                            <div className="flex justify-center mt-6">
                                 <button
                                     onClick={handleSaveConfiguration}
-                                    disabled={isSaving || !selectedRepo}
-                                    className={`px-8 py-3 rounded-lg font-semibold transition ${
-                                        theme === 'light'
-                                            ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                                            : 'bg-purple-600 hover:bg-purple-700 text-white'
-                                    } disabled:opacity-50 flex items-center gap-3`}
+                                    disabled={isSaving || (!applyToAll && !selectedRepo)}
+                                    className={`px-8 py-3 rounded-xl font-semibold transition shadow-lg flex items-center gap-3
+            disabled:opacity-50 disabled:cursor-not-allowed
+            ${theme === 'light'
+                                        ? 'bg-blue-600 hover:bg-blue-500 text-white'
+                                        : 'bg-purple-600 hover:bg-purple-500 text-white'
+                                    }`}
                                 >
                                     {isSaving ? (
                                         <>
-                                            <Spinner animation="border" size="sm" />
-                                            Saving...
+                                            <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white" />
+                                            {applyToAll ? 'Applying to All...' : 'Saving...'}
                                         </>
                                     ) : (
-                                        'Save Configuration'
+                                        applyToAll
+                                            ? `Apply to All ${repositories.length} Repositories`
+                                            : 'Save Configuration'
                                     )}
                                 </button>
                             </div>
@@ -899,53 +934,9 @@ export default function SettingsPage() {
                 </div>
             </main>
 
-                {/* Footer */}
-                <footer className={`relative z-10 backdrop-blur-lg border-t py-8 mt-16
-                    ${theme === 'light' ? 'bg-white/70 border-black/10' : 'bg-black/70 border-white/10'}`}>
-                    <div className="container mx-auto px-6 sm:px-10 text-center">
-                        <div className={`text-sm ${theme === 'light' ? 'text-black/50' : 'text-white/50'}`}>
-                            © {new Date().getFullYear()} Code Review Hub. All rights reserved.
-                        </div>
-                    </div>
-                </footer>
-
+                <Footer theme={theme} user={user} />
 
             </AppLayout>
-
-            {/* Global Styles */}
-            <style>{`
-                @keyframes gradient-x {
-                    0%, 100% { background-position: 0% 50%; }
-                    50% { background-position: 100% 50%; }
-                }
-                .animate-gradient-x {
-                    background-size: 200% 200%;
-                    animation: gradient-x 15s ease infinite;
-                }
-
-                @keyframes fade-in {
-                    0% { opacity: 0; margin-top: -10px; }
-                    100% { opacity: 1; margin-top: 0; }
-                }
-                .animate-fade-in {
-                    animation: fade-in 0.3s ease-out;
-                }
-
-                .max-h-96::-webkit-scrollbar {
-                    width: 6px;
-                }
-                .max-h-96::-webkit-scrollbar-track {
-                    background: ${theme === 'light' ? '#f3f4f6' : '#1f2937'};
-                    border-radius: 3px;
-                }
-                .max-h-96::-webkit-scrollbar-thumb {
-                    background: ${theme === 'light' ? '#d1d5db' : '#4b5563'};
-                    border-radius: 3px;
-                }
-                .max-h-96::-webkit-scrollbar-thumb:hover {
-                    background: ${theme === 'light' ? '#9ca3af' : '#6b7280'};
-                }
-            `}</style>
         </div>
     );
 }

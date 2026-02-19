@@ -4,7 +4,8 @@ import java.time.LocalDate;
 
 public record CostStatsRequest(
         String username,
-        LocalDate date,
+        LocalDate startDate,
+        LocalDate endDate,
         String model,
         FeedbackStatus status,
         FeedbackType feedbackType,

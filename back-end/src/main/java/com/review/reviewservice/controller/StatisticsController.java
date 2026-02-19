@@ -33,14 +33,15 @@ public class StatisticsController {
     @GetMapping("/cost")
     public ResponseEntity<CostStatsDto> getCostStats(
             @RequestParam String username,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) String model,
             @RequestParam(required = false) FeedbackStatus status,
             @RequestParam(required = false) FeedbackType feedbackType,
             @RequestParam(required = false) String repoFullName
     ) {
         CostStatsRequest req = new CostStatsRequest(
-                username, date, model, status, feedbackType, repoFullName
+                username, startDate, endDate, model, status, feedbackType, repoFullName
         );
         return ResponseEntity.ok(statisticsService.getCostStats(req));
     }

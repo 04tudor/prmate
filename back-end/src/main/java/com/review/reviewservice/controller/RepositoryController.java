@@ -61,4 +61,14 @@ public class RepositoryController {
         RepositoryDto updated = repositoryService.updateConfig(repoId, username, configDto);
         return ResponseEntity.ok(updated);
     }
+
+    @PutMapping("/config/all")
+    public ResponseEntity<List<RepositoryDto>> updateAllRepositoriesConfig(
+            @RequestBody RepositoryConfigDto configDto,
+            @AuthenticationPrincipal OAuth2User oauthUser) {
+
+        String username = authHelper.getCurrentUsername(oauthUser);
+        List<RepositoryDto> updated = repositoryService.updateConfigForAll(username, configDto);
+        return ResponseEntity.ok(updated);
+    }
 }

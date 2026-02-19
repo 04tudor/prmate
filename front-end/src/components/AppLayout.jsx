@@ -15,7 +15,7 @@ export default function AppLayout({ user, theme, onThemeChange, onError, childre
     const { sidebarOpen, setSidebarOpen } = useLayout();
 
     return (
-        <div className="flex min-h-screen">
+        <div className="min-h-screen">
             <SideBarMenu
                 user={user}
                 theme={theme}
@@ -24,9 +24,10 @@ export default function AppLayout({ user, theme, onThemeChange, onError, childre
                 onThemeChange={onThemeChange}
             />
 
-            <div className={`flex flex-col flex-1 min-h-screen transition-all duration-300 ease-in-out
-                ${sidebarOpen ? 'ml-72' : 'ml-0'}`}>
-
+            <div
+                className="flex flex-col min-h-screen transition-all duration-300 ease-in-out"
+                style={{ marginLeft: sidebarOpen ? '288px' : '0px' }}
+            >
                 <HeaderComponent
                     user={user}
                     theme={theme}
@@ -35,7 +36,7 @@ export default function AppLayout({ user, theme, onThemeChange, onError, childre
                     onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
                 />
 
-                <div className="flex-1 flex flex-col">
+                <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
                     {children}
                 </div>
             </div>

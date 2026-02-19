@@ -104,3 +104,19 @@ export async function getRepositoryBranches(repoId) {
         `failed to load branches for repository #${repoId}`
     );
 }
+
+export async function updateAllRepositoriesConfig(configDto) {
+    const response = await fetch(
+        `${BASE_URL}/repositories/config/all`,
+        {
+            method: 'PUT',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(configDto)
+        }
+    );
+    return handleResponse(
+        response,
+        'failed to update configuration for all repositories'
+    );
+}

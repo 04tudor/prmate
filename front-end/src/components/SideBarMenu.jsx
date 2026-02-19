@@ -82,9 +82,22 @@ export default function SideBarMenu({ user, theme, isOpen, onToggle, onThemeChan
             <div className={`px-6 py-5 border-b flex items-center shrink-0
                 ${theme === 'light' ? 'border-gray-200' : 'border-gray-800'}`}>
                 <Link to="/dashboard"
-                      className={`text-xl font-bold tracking-wider hover:scale-105 transition no-underline
-                        ${theme === 'light' ? 'text-black' : 'text-white'}`}>
-                    Code Review Hub
+                      style={{ textDecoration: 'none' }}
+                      className="hover:opacity-80 flex items-center gap-3 transition-all duration-300">
+                    <img
+                        src={theme === 'light' ? '/favicon-white.svg' : '/favicon.svg'}
+                        alt=""
+                        className="h-10 w-10 rounded-xl"
+                    />
+                    <span className="flex flex-col leading-tight">
+        <span className="text-xl font-black tracking-tight">
+            <span className={theme === 'light' ? 'text-black' : 'text-white'}>PR</span>
+            <span style={{ color: '#6b6cf5' }}>mate</span>
+        </span>
+        <span className="text-xs font-medium tracking-widest uppercase bg-gradient-to-r from-purple-400 to-blue-400 bg-clip-text text-transparent">
+            Code Reviewer
+        </span>
+    </span>
                 </Link>
             </div>
 

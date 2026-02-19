@@ -114,7 +114,7 @@ public class BitbucketFileService {
             String line = lines[i];
 
             if (line.startsWith("+++ b/")) {
-                if (currentFile != null && currentMapping != null && !currentMapping.isEmpty()) {
+                if (currentFile != null && !currentMapping.isEmpty()) {
                     result.put(currentFile, currentMapping);
                     log.debug("Saved {} commentable lines for file: {}", currentMapping.size(), currentFile);
                 }
@@ -163,7 +163,7 @@ public class BitbucketFileService {
             }
         }
 
-        if (currentFile != null && currentMapping != null && !currentMapping.isEmpty()) {
+        if (currentFile != null && !currentMapping.isEmpty()) {
             result.put(currentFile, currentMapping);
             log.debug("Saved {} commentable lines for last file: {}", currentMapping.size(), currentFile);
         }

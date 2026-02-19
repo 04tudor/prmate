@@ -164,7 +164,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
         }
 
         String charset = wrapper.getCharacterEncoding();
-        if (charset == null || charset.isBlank()) {
+        if (charset.isBlank()) {
             charset = "UTF-8";
         }
 

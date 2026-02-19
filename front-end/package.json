@@ -24,7 +24,6 @@
     "react-switch": "^7.1.0",
     "remark-gfm": "^4.0.1",
     "sockjs-client": "^1.6.1",
-    "styled-components": "^6.1.17",
     "web-vitals": "^2.1.4"
   },
   "scripts": {

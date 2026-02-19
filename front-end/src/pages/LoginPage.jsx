@@ -46,7 +46,7 @@ export default function LoginPage() {
               to="/"
               className={`text-xl sm:text-2xl font-bold ${theme === 'light' ? 'text-black' : 'text-white'} tracking-wider hover:scale-105 transition no-underline`}
           >
-            Code Review Hub
+            PRmate - Code Reviewer
           </Link>
         </nav>
 
@@ -77,24 +77,7 @@ export default function LoginPage() {
           </div>
         </main>
 
-        {/* Footer */}
         <Footer theme={theme} />
-
-        {/* Animations */}
-        <style>{`
-          @keyframes gradient-x {
-            0%, 100% { background-position: 0% 50%; }
-            50% { background-position: 100% 50%; }
-          }
-          .animate-gradient-x {
-            background-size: 200% 200%;
-            animation: gradient-x 15s ease infinite;
-          }
-
-          a {
-            text-decoration: none;
-          }
-        `}</style>
       </div>
   );
 }

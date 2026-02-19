@@ -1,7 +1,7 @@
 package com.review.reviewservice.model.entity;
 
 import com.review.reviewservice.constants.StringConstants;
-import com.vladmihalcea.hibernate.type.json.JsonType;
+import io.hypersistence.utils.hibernate.type.json.JsonType;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.Type;

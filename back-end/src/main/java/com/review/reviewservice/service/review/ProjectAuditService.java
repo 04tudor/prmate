@@ -5,14 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.review.reviewservice.constants.PriceConstants;
 import com.review.reviewservice.constants.PromptConstants;
 import com.review.reviewservice.constants.StringConstants;
-import com.review.reviewservice.dto.FeedbackStatus;
-import com.review.reviewservice.dto.FeedbackType;
 import com.review.reviewservice.dto.ProjectAuditData;
 import com.review.reviewservice.dto.RepoAnalysisContext;
-import com.review.reviewservice.mapper.FeedbackMapper;
-import com.review.reviewservice.model.entity.Feedback;
-import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.repository.FeedbackRepository;
+import com.review.reviewservice.service.FeedbackUpdateService;
 import com.review.reviewservice.service.ai.AiClientService;
 import com.review.reviewservice.service.ai.AiPromptService;
 import com.review.reviewservice.service.RepositoryService;
@@ -39,7 +35,7 @@ public class ProjectAuditService {
     private final AiClientService aiClientService;
     private final RepositoryService repositoryService;
     private final FeedbackRepository feedbackRepository;
-    private final FeedbackMapper feedbackMapper;
+    private final FeedbackUpdateService feedbackUpdateService;
     private final AiPromptService promptService;
     private final ReviewResponseService reviewResponseService;
     private final SimpMessagingTemplate messagingTemplate;
@@ -48,15 +44,14 @@ public class ProjectAuditService {
     /**
      * analysis of the project structure, architecture, and quality.
      */
-    @Transactional
     public void auditProjectAsync(Long repoId, String branch, String username) {
-        RepoAnalysisContext context = prepareAuditContext(repoId, username);
+        RepoAnalysisContext context = feedbackUpdateService.prepareAuditContext(repoId, username);
         CompletableFuture.runAsync(() -> {
             try {
                 executeAudit(context, branch, username);
             } catch (Exception e) {
-                log.error("Async project audit failed for repo {}: {}", repoId, e.getMessage(), e);
-                updateFeedbackAsFailed(context.feedbackId(), "Audit failed: " + e.getMessage());
+                log.error("Async audit failed for repo {}: {}", repoId, e.getMessage(), e);
+                feedbackUpdateService.markFailed(context.feedbackId(), "Audit failed: " + e.getMessage());
                 sendWsUpdate(username, Map.of(
                         StringConstants.STAGE_KEY, "Error",
                         "error", e.getMessage(),
@@ -64,37 +59,6 @@ public class ProjectAuditService {
                 ));
             }
         });
-    }
-
-    private RepoAnalysisContext prepareAuditContext(Long repoId, String username) {
-        RepositoryEntity repository = repositoryService.getRepositoryEntityById(repoId, username);
-        String repoFullName = repository.getFullName();
-        String aiType = StringConstants.DEFAULT_REPOSITORY_AI_NAME;
-        String modelName = StringConstants.DEFAULT_REPOSITORY_AI_MODEL;
-
-        if (repository.getAiModel() != null) {
-            aiType = repository.getAiModel().getAi();
-            modelName = repository.getAiModel().getModel();
-        }
-
-        Feedback feedback = new Feedback();
-        feedback.setRepository(repository);
-        feedback.setRepoFullName(repoFullName);
-        feedback.setComment("Audit in progress...");
-        feedback.setModel(aiType + "/" + modelName);
-        feedback.setReviewedByUsername(username);
-        feedback.setStatus(FeedbackStatus.PROCESSING);
-        feedback.setFeedbackType(FeedbackType.PROJECT_AUDIT);
-        feedback.setRate(0);
-        feedback = feedbackRepository.save(feedback);
-
-        sendWsUpdate(username, Map.of(
-                StringConstants.STAGE_KEY, "Starting project audit",
-                "repoFullName", repoFullName,
-                "feedbackId", feedback.getId()
-        ));
-
-        return new RepoAnalysisContext(repoId, repoFullName, aiType, modelName, feedback.getId());
     }
 
     private void executeAudit(RepoAnalysisContext context, String branch, String username) {
@@ -112,7 +76,7 @@ public class ProjectAuditService {
             );
 
             if (auditData == null) {
-                updateFeedbackAsFailed(context.feedbackId(), "Could not collect project audit data");
+                feedbackUpdateService.markFailed(context.feedbackId(),"Could not collect project audit data");
                 sendWsUpdate(username, Map.of(
                         StringConstants.STAGE_KEY, "Failed",
                         "error", "Could not collect project audit data",
@@ -152,7 +116,7 @@ public class ProjectAuditService {
             log.info("Received AI response, length: {}", rawResponse != null ? rawResponse.length() : 0);
 
             if (rawResponse == null || rawResponse.isBlank()) {
-                updateFeedbackAsFailed(context.feedbackId(), "AI returned empty response");
+                feedbackUpdateService.markFailed(context.feedbackId(), "AI returned empty response");
                 sendWsUpdate(username, Map.of(
                         StringConstants.STAGE_KEY, "Failed",
                         "error", "AI returned empty response",
@@ -174,11 +138,11 @@ public class ProjectAuditService {
             log.info("Audit tokens - input: {}, output: {}, cost: ${}", inputTokens, outputTokens, cost);
 
             String auditResult = extractAuditAnalysis(rawResponse);
-            log.info("Extracted audit result, length: {}", auditResult != null ? auditResult.length() : 0);
+            log.info("Extracted audit result, length: {}", auditResult.length());
 
-            if (auditResult == null || auditResult.isBlank()) {
+            if (auditResult.isBlank()) {
                 log.error("Failed to extract audit result from raw response");
-                updateFeedbackAsFailed(context.feedbackId(), "Failed to extract audit result from AI response");
+                feedbackUpdateService.markFailed(context.feedbackId(), "Failed to extract audit result from AI response");
                 sendWsUpdate(username, Map.of(
                         StringConstants.STAGE_KEY, "Failed",
                         "error", "Failed to extract audit result",
@@ -192,7 +156,7 @@ public class ProjectAuditService {
             int totalTokens = inputTokens + outputTokens;
             String contentWithCost = appendCostInfo(auditResult, totalTokens, cost);
 
-            updateFeedbackAsCompleted(context.feedbackId(), contentWithCost, score, cost);
+            feedbackUpdateService.markCompleted(context.feedbackId(), contentWithCost, score, cost);
 
             sendWsUpdate(username, Map.of(
                     StringConstants.STAGE_KEY, "Audit complete",
@@ -204,7 +168,7 @@ public class ProjectAuditService {
 
         } catch (Exception e) {
             log.error("Project audit failed for {}: {}", context.repoFullName(), e.getMessage(), e);
-            updateFeedbackAsFailed(context.feedbackId(), "Audit failed: " + e.getMessage());
+            feedbackUpdateService.markFailed(context.feedbackId(), "Audit failed: " + e.getMessage());
             sendWsUpdate(username, Map.of(
                     StringConstants.STAGE_KEY, "Error",
                     "error", e.getMessage(),
@@ -426,33 +390,6 @@ public class ProjectAuditService {
         }
 
         return 0;
-    }
-
-    @Transactional
-    public void updateFeedbackAsCompleted(Long feedbackId, String comment, int score, BigDecimal cost) {
-        Feedback feedback = feedbackRepository.findById(feedbackId)
-                .orElseThrow(() -> new IllegalArgumentException("Feedback not found: " + feedbackId));
-
-        feedback.setComment(comment);
-        feedback.setRate(score);
-        feedback.setCost(cost);
-        feedback.setStatus(FeedbackStatus.COMPLETED);
-        feedbackRepository.save(feedback);
-
-        log.info("Feedback {} updated: status=COMPLETED, score={}, cost=${}, comment length={}",
-                feedbackId, score, cost, comment != null ? comment.length() : 0);
-    }
-
-    @Transactional
-    public void updateFeedbackAsFailed(Long feedbackId, String errorMessage) {
-        Feedback feedback = feedbackRepository.findById(feedbackId)
-                .orElseThrow(() -> new IllegalArgumentException("Feedback not found: " + feedbackId));
-
-        feedback.setComment(errorMessage);
-        feedback.setStatus(FeedbackStatus.FAILED);
-        feedbackRepository.save(feedback);
-
-        log.warn("Feedback {} marked as FAILED: {}", feedbackId, errorMessage);
     }
 
     private void sendWsUpdate(String username, Map<String, Object> payload) {
