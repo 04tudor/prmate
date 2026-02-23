@@ -13,6 +13,7 @@ import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import AppLayout from '../components/AppLayout';
 import Footer from "../components/Footer";
+
 export default function ProjectAnalysisPage() {
     const [user, setUser] = useState(null);
     const [repositories, setRepositories] = useState([]);
@@ -109,11 +110,9 @@ export default function ProjectAnalysisPage() {
                 setFilteredRepositories(repos);
 
                 if (repos.length > 0) {
-                    const firstRepo = repos[0];
-                    await loadRepositoryConfig(firstRepo.fullName);
+                    await loadRepositoryConfig(repos[0].fullName);
                 }
 
-                // Initialize with PROJECT type to show all project feedbacks
                 await initialize({ selectedType: 'PROJECT' });
 
             } catch (e) {
@@ -222,14 +221,12 @@ export default function ProjectAnalysisPage() {
         }
     };
 
-
     const toggleCollapse = (feedbackId) => {
         setCollapsedFeedbacks((prev) => ({
             ...prev,
             [feedbackId]: !(prev[feedbackId] ?? true),
         }));
     };
-
 
 
     useEffect(() => {
@@ -319,6 +316,7 @@ export default function ProjectAnalysisPage() {
         <div className={`relative min-h-screen ${
             theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'
         } overflow-hidden font-['Gabarito'] flex flex-col`}>
+
             {/* Background */}
             {theme === 'dark' && (
                 <div className="absolute inset-0 z-0 opacity-30">
@@ -327,15 +325,10 @@ export default function ProjectAnalysisPage() {
                 </div>
             )}
 
-            {/*
-             * AppLayout gestionează sidebar + header + margin-left.
-             */}
-            <AppLayout
-                user={user}
-                theme={theme}
-                onThemeChange={setTheme}
-                onError={setError}
-            >
+            <AppLayout user={user}
+                       theme={theme}
+                       onThemeChange={setTheme}
+                       onError={setError}>
 
             {/* Success Popup */}
             {successMessage && (
@@ -387,116 +380,34 @@ export default function ProjectAnalysisPage() {
                 </div>
             )}
 
+                {/* Main Content */}
+                <main className="relative z-40 px-4 sm:px-6 py-6 flex-grow max-w-7xl mx-auto w-full">
 
-            {/* Main Content */}
-            <main className="relative z-40 px-4 sm:px-6 py-6 flex-grow max-w-7xl mx-auto w-full">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-                    <h2 className="text-2xl font-bold">Project Analysis & Audit</h2>
-                    <Link
-                        to="/dashboard"
-                        className={`text-sm font-medium ${
-                            theme === 'light'
-                                ? 'text-blue-600 hover:text-blue-500'
-                                : 'text-purple-600 hover:text-purple-500'
-                        } underline-offset-2 hover:underline`}
-                    >
-                        Back to Dashboard
-                    </Link>
-                </div>
-
-                {/* Filters */}
-                <FeedbackFilters
-                    theme={theme}
-                    selectedRepo={selectedRepoFilter}
-                    selectedAuthor={selectedAuthor}
-                    selectedType={selectedType}
-                    searchId={searchId}
-                    availableRepos={availableRepos}
-                    availableAuthors={[]}
-                    onFilterChange={updateFilters}
-                    showProjectFilters={true}
-                />
-
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* Main Results Section */}
-                    <div className="lg:col-span-2 order-2 lg:order-1">
-                        <div className={`relative rounded-2xl border ${
-                            theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'
-                        } backdrop-blur-md shadow-xl p-6`}>
-                            <h3 className="text-2xl font-bold mb-6">Analysis & Audit Results</h3>
-
-                            {projectFeedbacks.length > 0 && (
-                                <div className="mb-6">
-                                    <Pagination
-                                        theme={theme}
-                                        currentPage={currentPage}
-                                        totalPages={totalPages}
-                                        totalElements={totalElements}
-                                        pageSize={pageSize}
-                                        itemsOnPage={projectFeedbacks.length}
-                                        hasNext={hasNext}
-                                        hasPrevious={hasPrevious}
-                                        onNextPage={nextPage}
-                                        onPreviousPage={previousPage}
-                                        onPageSizeChange={changePageSize}
-                                    />
-                                </div>
-                            )}
-
-                            <div className="mt-6 space-y-6">
-                                {Object.entries(grouped).length === 0 ? (
-                                    <div className={`text-center ${
-                                        theme === 'light' ? 'text-black/60' : 'text-white/60'
-                                    } py-12`}>
-                                        <p className="text-lg mb-2">No results found.</p>
-                                        <p className="text-sm">Select a repository and click "Analyze" or "Audit" to get started.</p>
-                                    </div>
-                                ) : (
-                                    Object.entries(grouped).map(([repo, items]) => (
-                                        <div key={repo} className="mb-8">
-                                            <h3 className="text-xl font-bold mb-4 text-indigo-400">{repo}</h3>
-                                            <div className="space-y-4">
-                                                {items.map((fb) => (
-                                                    <FeedbackCard
-                                                        key={fb.id}
-                                                        feedback={fb}
-                                                        theme={theme}
-                                                        isCollapsed={collapsedFeedbacks[fb.id] ?? true}
-                                                        onToggleCollapse={toggleCollapse}
-                                                        isRetrying={false}
-                                                        onRetry={() => {}}
-                                                        hideRetry={true}
-                                                    />
-                                                ))}
-                                            </div>
-                                        </div>
-                                    ))
-                                )}
-                            </div>
-
-                            {projectFeedbacks.length > 0 && (
-                                <PaginationSimple
-                                    theme={theme}
-                                    currentPage={currentPage}
-                                    totalPages={totalPages}
-                                    hasNext={hasNext}
-                                    hasPrevious={hasPrevious}
-                                    onNextPage={nextPage}
-                                    onPreviousPage={previousPage}
-                                />
-                            )}
-                        </div>
+                    {/* Page Header */}
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                        <h2 className="text-2xl font-bold">Project Analysis & Audit</h2>
+                        <Link
+                            to="/dashboard"
+                            className={`text-sm font-medium ${
+                                theme === 'light'
+                                    ? 'text-blue-600 hover:text-blue-500'
+                                    : 'text-purple-600 hover:text-purple-500'
+                            } underline-offset-2 hover:underline`}
+                        >
+                            Back to Dashboard
+                        </Link>
                     </div>
 
-                    {/* Configuration Sidebar */}
-                    <div className="lg:col-span-1 order-1 lg:order-2">
-                        <div className={`sticky top-6 relative rounded-2xl border ${
-                            theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'
-                        } backdrop-blur-md shadow-xl p-6`}>
-                            <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
-                                <FaChartLine className={theme === 'light' ? 'text-blue-600' : 'text-purple-400'} />
-                                Project Setup
-                            </h3>
+                    <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+
+                        <div className="lg:col-span-1 order-1">
+                            <div className={`sticky top-6 relative rounded-2xl border ${
+                                theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'
+                            } backdrop-blur-md shadow-xl p-6`}>
+                                <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
+                                    <FaChartLine className={theme === 'light' ? 'text-blue-600' : 'text-purple-400'} />
+                                    Project Setup
+                                </h3>
 
                             {/* Repository Selection */}
                             <div className="mb-5">
@@ -592,37 +503,16 @@ export default function ProjectAnalysisPage() {
                                 </div>
                             )}
 
-                            {/* Selected Info */}
-                            {selectedRepo && (
-                                <>
-                                    <div className={`mb-5 p-4 rounded-lg ${
-                                        theme === 'light'
-                                            ? 'bg-blue-50 border border-blue-200'
-                                            : 'bg-gray-800/50 border border-gray-700'
-                                    }`}>
-                                        <h4 className="text-sm font-semibold mb-2">Selected</h4>
-                                        <p className={`text-xs ${
-                                            theme === 'light' ? 'text-gray-700' : 'text-gray-300'
-                                        } mb-1 break-words`}>
-                                            <span className="font-medium">Repo:</span> {selectedRepo.fullName}
-                                        </p>
-                                        {selectedBranch && (
-                                            <p className={`text-xs ${
-                                                theme === 'light' ? 'text-gray-700' : 'text-gray-300'
-                                            } mb-1`}>
-                                                <span className="font-medium">Branch:</span> {selectedBranch}
-                                            </p>
-                                        )}
-                                        {selectedRepo.aiModel && (
-                                            <p className={`text-xs ${
-                                                theme === 'light' ? 'text-gray-700' : 'text-gray-300'
-                                            }`}>
-                                                <span className="font-medium">AI:</span> {selectedRepo.aiModel.ai} - {selectedRepo.aiModel.model}
-                                            </p>
-                                        )}
-                                    </div>
+                                {/* Selected Info */}
+                                {selectedRepo && selectedBranch && (
+                                    <p className={`text-xs mb-5 ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'}`}>
+                                        <span className="font-mono">{selectedBranch}</span>
+                                        {selectedRepo.aiModel && <> · {selectedRepo.aiModel.ai}/{selectedRepo.aiModel.model}</>}
+                                    </p>
+                                )}
 
-                                    {/* Action Buttons */}
+                                {/* Action Buttons */}
+                                {selectedRepo && (
                                     <div className="space-y-3">
                                         <button
                                             onClick={handleAnalyzeProject}
@@ -634,15 +524,9 @@ export default function ProjectAnalysisPage() {
                                             } disabled:cursor-not-allowed`}
                                         >
                                             {isAnalyzing ? (
-                                                <>
-                                                    <Spinner animation="border" size="sm" />
-                                                    Analyzing...
-                                                </>
+                                                <><Spinner animation="border" size="sm" /> Analyzing...</>
                                             ) : (
-                                                <>
-                                                    <FaChartLine />
-                                                    Analyze Project
-                                                </>
+                                                <><FaChartLine /> Analyze Project</>
                                             )}
                                         </button>
 
@@ -656,28 +540,22 @@ export default function ProjectAnalysisPage() {
                                             } disabled:cursor-not-allowed`}
                                         >
                                             {isAuditing ? (
-                                                <>
-                                                    <Spinner animation="border" size="sm" />
-                                                    Auditing...
-                                                </>
+                                                <><Spinner animation="border" size="sm" /> Auditing...</>
                                             ) : (
-                                                <>
-                                                    <FaClipboardCheck />
-                                                    Audit Project
-                                                </>
+                                                <><FaClipboardCheck /> Audit Project</>
                                             )}
                                         </button>
                                     </div>
+                                )}
 
-                                    {/* Configuration Links */}
+                                {/* Configuration Links */}
+                                {selectedRepo && (
                                     <div className={`mt-5 pt-4 border-t ${
                                         theme === 'light' ? 'border-gray-200' : 'border-gray-700'
                                     }`}>
                                         <p className={`text-xs ${
                                             theme === 'light' ? 'text-gray-600' : 'text-gray-400'
-                                        } mb-2`}>
-                                            Configure:
-                                        </p>
+                                        } mb-2`}>Configure:</p>
                                         <div className="flex flex-col gap-2">
                                             <Link
                                                 to="/admin/prompt"
@@ -701,20 +579,104 @@ export default function ProjectAnalysisPage() {
                                             </Link>
                                         </div>
                                     </div>
-                                </>
-                            )}
+                                )}
 
-                            {!selectedRepo && (
-                                <div className={`text-center py-8 ${
-                                    theme === 'light' ? 'text-gray-500' : 'text-gray-400'
-                                }`}>
-                                    <p className="text-sm">Select a repository to start</p>
+                                {!selectedRepo && (
+                                    <div className={`text-center py-8 ${
+                                        theme === 'light' ? 'text-gray-500' : 'text-gray-400'
+                                    }`}>
+                                        <p className="text-sm">Select a repository to start</p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="lg:col-span-3 order-2 flex flex-col gap-6">
+
+                            {/* Filters */}
+                            <FeedbackFilters
+                                theme={theme}
+                                selectedRepo={selectedRepoFilter}
+                                selectedAuthor={selectedAuthor}
+                                selectedType={selectedType}
+                                searchId={searchId}
+                                availableRepos={availableRepos}
+                                availableAuthors={[]}
+                                onFilterChange={updateFilters}
+                                showProjectFilters={true}
+                            />
+
+                            {/* Results */}
+                            <div className={`relative rounded-2xl border ${
+                                theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'
+                            } backdrop-blur-md shadow-xl p-6`}>
+                                <h3 className="text-2xl font-bold mb-6">Results</h3>
+
+                                {projectFeedbacks.length > 0 && (
+                                    <div className="mb-6">
+                                        <Pagination
+                                            theme={theme}
+                                            currentPage={currentPage}
+                                            totalPages={totalPages}
+                                            totalElements={totalElements}
+                                            pageSize={pageSize}
+                                            itemsOnPage={projectFeedbacks.length}
+                                            hasNext={hasNext}
+                                            hasPrevious={hasPrevious}
+                                            onNextPage={nextPage}
+                                            onPreviousPage={previousPage}
+                                            onPageSizeChange={changePageSize}
+                                        />
+                                    </div>
+                                )}
+
+                                <div className="mt-6 space-y-6">
+                                    {Object.entries(grouped).length === 0 ? (
+                                        <div className={`text-center ${
+                                            theme === 'light' ? 'text-black/60' : 'text-white/60'
+                                        } py-12`}>
+                                            <p className="text-lg mb-2">No results found.</p>
+                                            <p className="text-sm">Select a repository and click "Analyze" or "Audit" to get started.</p>
+                                        </div>
+                                    ) : (
+                                        Object.entries(grouped).map(([repo, items]) => (
+                                            <div key={repo} className="mb-8">
+                                                <h3 className="text-xl font-bold mb-4 text-indigo-400">{repo}</h3>
+                                                <div className="space-y-4">
+                                                    {items.map((fb) => (
+                                                        <FeedbackCard
+                                                            key={fb.id}
+                                                            feedback={fb}
+                                                            theme={theme}
+                                                            isCollapsed={collapsedFeedbacks[fb.id] ?? true}
+                                                            onToggleCollapse={toggleCollapse}
+                                                            isRetrying={false}
+                                                            onRetry={() => {}}
+                                                            hideRetry={true}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ))
+                                    )}
                                 </div>
-                            )}
+
+                                {projectFeedbacks.length > 0 && (
+                                    <PaginationSimple
+                                        theme={theme}
+                                        currentPage={currentPage}
+                                        totalPages={totalPages}
+                                        hasNext={hasNext}
+                                        hasPrevious={hasPrevious}
+                                        onNextPage={nextPage}
+                                        onPreviousPage={previousPage}
+                                    />
+                                )}
+                            </div>
+
                         </div>
                     </div>
-                </div>
-            </main>
+                </main>
 
                 <Footer theme={theme} user={user} />
 

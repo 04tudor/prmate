@@ -217,10 +217,20 @@ export default function StatisticsPage() {
                         </div>
                     )}
 
-                    {/*  SEARCH BAR  */}
-                    <div className={`${cardClass} p-4 mb-4`}>
-                        <p className={`text-sm font-semibold mb-3 ${theme === 'light' ? 'text-black/60' : 'text-white/60'}`}>Search by reviewer username</p>
-                        <div className="flex gap-3 flex-wrap">
+                    <div className={`${cardClass} p-6 mb-6`}>
+                        <div className="flex items-center gap-2 mb-4">
+                            <Search className={accentColor} size={20} />
+                            <span className="font-bold uppercase tracking-wider"> Search by reviewer username
+
+</span>
+                            {activeFiltersCount > 0 && (
+                                <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${theme === 'light' ? 'bg-blue-100 text-blue-700' : 'bg-purple-900/50 text-purple-300'}`}>
+                                    {activeFiltersCount} filters active
+                                </span>
+                            )}
+                        </div>
+
+                        <div className="flex gap-3 flex-wrap mb-4">
                             <input
                                 type="text"
                                 value={usernameInput}
@@ -237,106 +247,107 @@ export default function StatisticsPage() {
                                 <Search size={18} />
                                 <span>Search</span>
                             </button>
+                            <button
+                                onClick={() => setFilterOpen(!filterOpen)}
+                                className={`px-4 py-2.5 rounded-lg border flex items-center gap-2 font-semibold transition-all ${
+                                    filterOpen
+                                        ? theme === 'light' ? 'bg-blue-600 text-white border-blue-600' : 'bg-purple-600 text-white border-purple-600'
+                                        : theme === 'light' ? 'border-gray-300 text-gray-700 hover:bg-gray-100' : 'border-gray-600 text-gray-300 hover:bg-gray-800'
+                                }`}
+                            >
+                                <Filter size={18} />
+                                <span>{filterOpen ? 'Hide' : 'Filters'}</span>
+                                {activeFiltersCount > 0 && !filterOpen && (
+                                    <span className={`w-5 h-5 rounded-full text-xs flex items-center justify-center font-bold ${theme === 'light' ? 'bg-blue-600 text-white' : 'bg-purple-600 text-white'}`}>
+                                        {activeFiltersCount}
+                                    </span>
+                                )}
+                            </button>
                         </div>
+
+                        {activeFiltersCount > 0 && !filterOpen && (
+                            <div className="flex flex-wrap gap-2 mb-2">
+                                {filters.startDate && <span className={tagClass}>From: {filters.startDate}</span>}
+                                {filters.endDate && <span className={tagClass}>To: {filters.endDate}</span>}
+                                {filters.model && <span className={tagClass}>Model: {filters.model}</span>}
+                                {filters.status && <span className={tagClass}>Status: {filters.status}</span>}
+                                {filters.feedbackType && <span className={tagClass}>Type: {filters.feedbackType}</span>}
+                                {filters.repoFullName && <span className={tagClass}>Repo: {filters.repoFullName}</span>}
+                            </div>
+                        )}
+
+                        {filterOpen && (
+                            <div className={`border-t pt-4 mt-2 ${theme === 'light' ? 'border-gray-200' : 'border-gray-700'}`}>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
+                                    <div>
+                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Start Date</label>
+                                        <input type="date" name="startDate" value={filters.startDate} onChange={handleFilterChange} className={inputClass} />
+                                    </div>
+                                    <div>
+                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>End Date</label>
+                                        <input type="date" name="endDate" value={filters.endDate} onChange={handleFilterChange} className={inputClass} />
+                                    </div>
+                                    <div>
+                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Model</label>
+                                        <select name="model" value={filters.model} onChange={handleFilterChange} className={inputClass}>
+                                            <option value="">All Models</option>
+                                            {['ChatGPT', 'Anthropic', 'Gemini'].map(ai => (
+                                                <optgroup key={ai} label={ai}>
+                                                    {AI_MODELS.filter(m => m.ai === ai).map(m => (
+                                                        <option key={m.id} value={m.model}>{m.label}</option>
+                                                    ))}
+                                                </optgroup>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Status</label>
+                                        <select name="status" value={filters.status} onChange={handleFilterChange} className={inputClass}>
+                                            <option value="">All Statuses</option>
+                                            {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Feedback Type</label>
+                                        <select name="feedbackType" value={filters.feedbackType} onChange={handleFilterChange} className={inputClass}>
+                                            <option value="">All Types</option>
+                                            {FEEDBACK_TYPES.map(t => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Repository</label>
+                                        <select name="repoFullName" value={filters.repoFullName} onChange={handleFilterChange} className={inputClass}>
+                                            <option value="">All Repositories</option>
+                                            {repositories.map(repoName => (
+                                                <option key={repoName} value={repoName}>{repoName}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                                <div className="flex gap-3">
+                                    <button onClick={handleApplyFilters} className={btnPrimary}>
+                                        <Search size={18} />
+                                        <span>Apply Filters</span>
+                                    </button>
+                                    <button
+                                        onClick={handleClearFilters}
+                                        className={`px-6 py-2.5 rounded-lg border flex items-center space-x-2 font-semibold transition-all ${
+                                            theme === 'light'
+                                                ? 'border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white'
+                                                : 'border-purple-600 text-purple-400 hover:bg-purple-600 hover:text-white'
+                                        }`}
+                                    >
+                                        <X size={18} />
+                                        <span>Clear</span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                     </div>
 
-                    {/* FILTERS + COST STATS  */}
+                    {/* Cost Stats */}
                     {searchedUsername && (
                         <>
-                            {/* Filter toggle bar */}
-                            <div className={`${cardClass} p-4 mb-4 flex flex-wrap gap-3 items-center justify-between`}>
-                                <div className="flex items-center gap-3 flex-wrap">
-                                    <Filter className={accentColor} size={20} />
-                                    <span className="font-bold uppercase tracking-wider">Filters</span>
-                                    {activeFiltersCount > 0 && (
-                                        <>
-                                            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${theme === 'light' ? 'bg-blue-100 text-blue-700' : 'bg-purple-900/50 text-purple-300'}`}>
-                                                {activeFiltersCount} active
-                                            </span>
-                                            <div className="flex flex-wrap gap-2">
-                                                {filters.startDate && <span className={tagClass}>From: {filters.startDate}</span>}
-                                                {filters.endDate && <span className={tagClass}>To: {filters.endDate}</span>}
-                                                {filters.model && <span className={tagClass}>Model: {filters.model}</span>}
-                                                {filters.status && <span className={tagClass}>Status: {filters.status}</span>}
-                                                {filters.feedbackType && <span className={tagClass}>Type: {filters.feedbackType}</span>}
-                                                {filters.repoFullName && <span className={tagClass}>Repo: {filters.repoFullName}</span>}
-                                            </div>
-                                        </>
-                                    )}
-                                </div>
-                                <button onClick={() => setFilterOpen(!filterOpen)} className={btnPrimary}>
-                                    <Filter size={18} />
-                                    <span>{filterOpen ? 'Hide Filters' : 'Show Filters'}</span>
-                                </button>
-                            </div>
-
-                            {/* Filter Panel */}
-                            {filterOpen && (
-                                <div className={`${cardClass} p-6 mb-4`}>
-                                    <h3 className={`text-xl font-bold mb-4 ${theme === 'light' ? 'text-black' : 'text-white'}`}>Filter Cost Stats</h3>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-                                        <div>
-                                            <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Start Date</label>
-                                            <input type="date" name="startDate" value={filters.startDate} onChange={handleFilterChange} className={inputClass} />
-                                        </div>
-                                        <div>
-                                            <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>End Date</label>
-                                            <input type="date" name="endDate" value={filters.endDate} onChange={handleFilterChange} className={inputClass} />
-                                        </div>
-                                        <div>
-                                            <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Model</label>
-                                            <select name="model" value={filters.model} onChange={handleFilterChange} className={inputClass}>
-                                                <option value="">All Models</option>
-                                                {['ChatGPT', 'Anthropic', 'Gemini'].map(ai => (
-                                                    <optgroup key={ai} label={ai}>
-                                                        {AI_MODELS.filter(m => m.ai === ai).map(m => (
-                                                            <option key={m.id} value={m.model}>{m.label}</option>
-                                                        ))}
-                                                    </optgroup>
-                                                ))}
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Status</label>
-                                            <select name="status" value={filters.status} onChange={handleFilterChange} className={inputClass}>
-                                                <option value="">All Statuses</option>
-                                                {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Feedback Type</label>
-                                            <select name="feedbackType" value={filters.feedbackType} onChange={handleFilterChange} className={inputClass}>
-                                                <option value="">All Types</option>
-                                                {FEEDBACK_TYPES.map(t => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Repository</label>
-                                            <select name="repoFullName" value={filters.repoFullName} onChange={handleFilterChange} className={inputClass}>
-                                                <option value="">All Repositories</option>
-                                                {repositories.map(repoName => (
-                                                    <option key={repoName} value={repoName}>{repoName}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div className="flex gap-3">
-                                        <button onClick={handleApplyFilters} className={btnPrimary}>
-                                            <Search size={18} />
-                                            <span>Apply Filters</span>
-                                        </button>
-                                        <button
-                                            onClick={handleClearFilters}
-                                            className={`px-6 py-2.5 rounded-lg border flex items-center space-x-2 font-semibold transition-all ${theme === 'light' ? 'border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white' : 'border-purple-600 text-purple-400 hover:bg-purple-600 hover:text-white'}`}
-                                        >
-                                            <X size={18} />
-                                            <span>Clear Filters</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Cost Stats */}
                             {costLoading ? (
                                 <div className={`${cardClass} p-6 mb-6 flex items-center justify-center gap-3`}>
                                     <div className={`animate-spin rounded-full h-6 w-6 ${theme === 'light' ? 'border-t-2 border-b-2 border-blue-600' : 'border-t-2 border-b-2 border-purple-600'}`}></div>
@@ -349,12 +360,10 @@ export default function StatisticsPage() {
                                         <span className="font-bold text-lg uppercase tracking-wider">Cost Statistics</span>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                        {/* Total Cost */}
                                         <div className={`rounded-xl p-4 flex flex-col gap-1 ${theme === 'light' ? 'bg-blue-50 border border-blue-100' : 'bg-green-400/10 border border-green-400/20'}`}>
                                             <p className={`text-xs font-semibold uppercase tracking-wider ${theme === 'light' ? 'text-blue-400' : 'text-green-400/70'}`}>Total Cost</p>
                                             <p className={`text-2xl font-bold mt-1 ${theme === 'light' ? 'text-blue-600' : 'text-green-400'}`}>{formatCost(costStats.totalCost)}</p>
                                         </div>
-                                        {/* Average Cost */}
                                         <div className={`rounded-xl p-4 flex flex-col gap-1 ${theme === 'light' ? 'bg-indigo-50 border border-indigo-100' : 'bg-purple-400/10 border border-purple-400/20'}`}>
                                             <p className={`text-xs font-semibold uppercase tracking-wider ${theme === 'light' ? 'text-indigo-400' : 'text-purple-400/70'}`}>Avg per Feedback</p>
                                             <p className={`text-2xl font-bold mt-1 ${theme === 'light' ? 'text-indigo-600' : 'text-purple-300'}`}>
@@ -363,7 +372,6 @@ export default function StatisticsPage() {
                                                     : '$0.000000'}
                                             </p>
                                         </div>
-                                        {/* Feedback Count */}
                                         <div className={`rounded-xl p-4 flex flex-col gap-1 ${theme === 'light' ? 'bg-violet-50 border border-violet-100' : 'bg-blue-400/10 border border-blue-400/20'}`}>
                                             <p className={`text-xs font-semibold uppercase tracking-wider ${theme === 'light' ? 'text-violet-400' : 'text-blue-400/70'}`}>Feedback Count</p>
                                             <p className={`text-2xl font-bold mt-1 ${theme === 'light' ? 'text-violet-600' : 'text-blue-300'}`}>{costStats.feedbackCount ?? 0}</p>
@@ -374,9 +382,8 @@ export default function StatisticsPage() {
                         </>
                     )}
 
-                    {/* USER STATS CARDS*/}
+                    {/* USER STATS CARDS */}
                     {loading ? (
-                        /* Skeleton while fetching */
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-6">
                             {[...Array(5)].map((_, i) => (
                                 <div key={i} className={`${cardClass} p-6 h-28 animate-pulse ${i === 4 ? 'sm:col-span-2' : ''}`}>
@@ -406,7 +413,7 @@ export default function StatisticsPage() {
                                 <div className={`${cardClass} p-6`}>
                                     <div className="flex items-center justify-between">
                                         <div>
-                                            <p className={`text-xs font-semibold uppercase tracking-wider mb-1 ${theme === 'light' ? 'text-black/60' : 'text-white/60'}`}>Avg Rating</p>
+                                            <p className={`text-xs font-semibold uppercase tracking-wider mb-1 ${theme === 'light' ? 'text-black/60' : 'text-white/60'}`}>Avg Rate</p>
                                             <p className={`text-3xl font-bold ${theme === 'light' ? 'text-blue-600' : 'text-yellow-400'}`}>{userStats.avgRate ?? 0}</p>
                                         </div>
                                         <Star className={theme === 'light' ? 'text-blue-600' : 'text-yellow-400'} size={40} />

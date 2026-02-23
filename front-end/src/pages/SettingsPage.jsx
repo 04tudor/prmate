@@ -877,21 +877,10 @@ export default function SettingsPage() {
                             </div>
 
                             {/* Apply to All Toggle */}
-                            <div className={`mt-6 p-5 rounded-2xl border ${
-                                theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'
+                            <div className={`mt-4 flex items-center justify-between px-4 py-3 rounded-xl border ${
+                                theme === 'light' ? 'bg-gray-50 border-gray-200' : 'bg-gray-900/40 border-gray-700'
                             }`}>
-                                <div className="flex items-center justify-between gap-4">
-                                    <div>
-                                        <h4 className={`font-bold text-base ${theme === 'light' ? 'text-black' : 'text-white'}`}>
-                                            Apply to All Repositories
-                                        </h4>
-                                        <p className={`text-sm mt-1 ${theme === 'light' ? 'text-black/50' : 'text-white/50'}`}>
-                                            {applyToAll
-                                                ? `Will be applied to all ${repositories.length} repositories`
-                                                : 'Will only apply to the selected repository'
-                                            }
-                                        </p>
-                                    </div>
+                                <div className="flex items-center gap-3">
                                     <Switch
                                         checked={applyToAll}
                                         onChange={setApplyToAll}
@@ -899,10 +888,20 @@ export default function SettingsPage() {
                                         offColor={theme === 'light' ? '#d1d5db' : '#4b5563'}
                                         uncheckedIcon={false}
                                         checkedIcon={false}
-                                        height={24}
-                                        width={48}
+                                        height={20}
+                                        width={40}
                                     />
+                                    <span className={`text-sm font-medium ${theme === 'light' ? 'text-black' : 'text-white'}`}>
+            Apply to all repositories
+        </span>
                                 </div>
+                                {applyToAll && (
+                                    <span className={`text-xs px-2 py-1 rounded-full font-medium ${
+                                        theme === 'light' ? 'bg-blue-100 text-blue-700' : 'bg-purple-900/50 text-purple-300'
+                                    }`}>
+            {repositories.length} repos
+        </span>
+                                )}
                             </div>
 
                             {/* Save Button */}
