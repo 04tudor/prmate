@@ -8,7 +8,9 @@ import java.util.List;
 public record RepositoryConfigDto(
         AiModel aiModel,
         List<String> reviewAspects,
-        Boolean reviewEnabled
+        Boolean reviewEnabled,
+        Boolean pushReviewEnabled,
+        Boolean prReviewEnabled
 ) {
 
 

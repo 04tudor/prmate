@@ -1,20 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { FaRobot, FaCog } from 'react-icons/fa';
 import { getUserInfo, updateAiPreference } from '../api/user';
-import { sendChat } from '../api/chat';
+import { sendChat, getAllAiModels  } from '../api/chat';
 import { AI_MODELS } from '../constants/StringConstants';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-/**
- * ChatWindow Component - AI Assistant Chat Interface
- *
- * @param {Object} props
- * @param {string} props.theme - Current theme ('light' or 'dark')
- * @param {Object} props.user - User object with preferredAiModel
- * @param {Function} props.onUserUpdate - Callback when user preferences are updated
- * @param {Function} props.onError - Callback for error handling
- */
+
 export default function ChatWindow({ theme, user, onUserUpdate, onError }) {
     const [chatOpen, setChatOpen] = useState(false);
     const [chatMessages, setChatMessages] = useState(() => {
@@ -30,7 +22,11 @@ export default function ChatWindow({ theme, user, onUserUpdate, onError }) {
     const [isTyping, setIsTyping] = useState(false);
     const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
 
-    const aiModels = AI_MODELS;
+    const [aiModels, setAiModels] = useState([]);
+
+    useEffect(() => {
+        getAllAiModels().then(setAiModels).catch(console.error);
+    }, []);
 
     useEffect(() => {
         if (chatMessages.length > 0) {

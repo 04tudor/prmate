@@ -31,11 +31,12 @@ public class ProjectAnalysisController {
     public ResponseEntity<Map<String, Object>> analyzeProject(
             @PathVariable Long repoId,
             @RequestParam(required = false) String branch,
+            @RequestParam(required = false) String ai,
+            @RequestParam(required = false) String model,
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
         String username = authHelper.getCurrentUsername(oauthUser);
-
-        projectAnalysisService.analyzeProjectAsync(repoId, branch, username);
+        projectAnalysisService.analyzeProjectAsync(repoId, branch, username, ai, model);
 
         return ResponseEntity.accepted().body(Map.of(
                 "message", "Project analysis started",

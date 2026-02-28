@@ -1,12 +1,13 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 import { Link } from 'react-router-dom';
-import { FaCheckCircle, FaSearch } from 'react-icons/fa';
+import { FaCheckCircle, FaSearch , } from 'react-icons/fa';
 import { getUserInfo } from '../api/user';
 import { getMyRepositories, getRepositoryByFullName, updateRepositoryConfig, updateAllRepositoriesConfig } from '../api/repository';
 import { RepositoryConfigDto, DEFAULT_REVIEW_ASPECTS } from '../dto/RepositoryConfigDto';
 import Switch from 'react-switch';
-import { AI_MODELS } from "../constants/StringConstants";
+import { getAllAiModels, addAiModel, deleteAiModel, getUserApiKeys, saveApiKey, deleteApiKey } from '../api/chat';
+import { Trash2 ,ChevronDown } from 'lucide-react';
 import {
     activateWebhookToken,
     deleteAllInactiveWebhookTokens,
@@ -14,9 +15,11 @@ import {
     enableWebhookToken,
     getActiveWebhookToken
 } from "../api/webhook";
-import { getUserApiKeys, saveApiKey, deleteApiKey } from '../api/chat';
 import AppLayout from "../components/AppLayout";
 import Footer from "../components/Footer";
+import {PROVIDERS} from "../constants/StringConstants"
+
+const providers = PROVIDERS
 
 export default function SettingsPage() {
     const [user, setUser] = useState(null);
@@ -49,12 +52,21 @@ export default function SettingsPage() {
     const [reviewEnabled, setReviewEnabled] = useState(false);
 
     const [apiKeys, setApiKeys] = useState([]);
-    const [apiKeysLoading, setApiKeysLoading] = useState(false);
+    const [providersCollapsed, setProvidersCollapsed] = useState(false);
+    const [editingKeyProvider, setEditingKeyProvider] = useState(null);
+    const [keyInputValue, setKeyInputValue] = useState('');
+    const [savingKey, setSavingKey] = useState(false);
 
     const { theme, setTheme } = useTheme();
     const didFetchRef = useRef(false);
 
-    const aiModels = AI_MODELS;
+    const [aiModels, setAiModels] = useState([]);
+    const [showAddModel, setShowAddModel] = useState(false);
+    const [newModelAi, setNewModelAi] = useState('');
+    const [newModelModel, setNewModelModel] = useState('');
+    const [newModelLabel, setNewModelLabel] = useState('');
+    const [addModelLoading, setAddModelLoading] = useState(false);
+    const [deletingModelId, setDeletingModelId] = useState(null);
 
     useEffect(() => {
         if (didFetchRef.current) return;
@@ -69,9 +81,14 @@ export default function SettingsPage() {
                 setRepositories(repos);
                 setFilteredRepositories(repos);
 
+                const models = await getAllAiModels();
+                setAiModels(models);
+
+                const keys = await getUserApiKeys();
+                setApiKeys(keys);
+
                 if (repos.length > 0) {
-                    const firstRepo = repos[0];
-                    await loadRepositoryConfig(firstRepo.fullName);
+                    await loadRepositoryConfig(repos[0].fullName);
                 }
 
                 try {
@@ -83,8 +100,6 @@ export default function SettingsPage() {
                     setWebhookEnabled(false);
                     setToken(null);
                 }
-
-                await loadApiKeys();
             } catch (e) {
                 setError(e.message || 'Error loading data.');
             } finally {
@@ -96,13 +111,10 @@ export default function SettingsPage() {
 
     const loadApiKeys = async () => {
         try {
-            setApiKeysLoading(true);
             const keys = await getUserApiKeys();
             setApiKeys(keys);
         } catch (err) {
             console.error('Failed to load API keys:', err);
-        } finally {
-            setApiKeysLoading(false);
         }
     };
 
@@ -123,14 +135,11 @@ export default function SettingsPage() {
             const config = await getRepositoryByFullName(repoFullName);
             setSelectedRepo(config);
             setRepoConfig(config);
-
-            setSelectedAiModel(config.aiModel || null);
+            setSelectedAiModel(config.aiModelDto || null);
             setReviewEnabled(config.reviewEnabled || false);
 
             if (config.reviewAspects && config.reviewAspects.length > 0) {
-                const customAspects = config.reviewAspects.filter(
-                    a => !DEFAULT_REVIEW_ASPECTS.includes(a)
-                );
+                const customAspects = config.reviewAspects.filter(a => !DEFAULT_REVIEW_ASPECTS.includes(a));
                 if (customAspects.length > 0) {
                     setAllReviewAspects([...DEFAULT_REVIEW_ASPECTS, ...customAspects]);
                 }
@@ -155,39 +164,27 @@ export default function SettingsPage() {
         if (!aspectToAdd) return;
 
         if (allReviewAspects.includes(aspectToAdd)) {
-            setAspectWarningPopup({
-                visible: true,
-                message: 'This aspect already exists!'
-            });
+            setAspectWarningPopup({ visible: true, message: 'This aspect already exists!' });
             setTimeout(() => setAspectWarningPopup({ visible: false, message: null }), 3000);
             return;
         }
 
-        const updatedAllAspects = [...allReviewAspects, aspectToAdd];
-        setAllReviewAspects(updatedAllAspects);
-
-        const updatedSelected = [...selectedAspects, aspectToAdd];
-        setSelectedAspects(updatedSelected);
+        setAllReviewAspects([...allReviewAspects, aspectToAdd]);
+        setSelectedAspects([...selectedAspects, aspectToAdd]);
         setNewAspect('');
     };
 
     const handleRemoveCustomAspect = (aspectToRemove) => {
         if (DEFAULT_REVIEW_ASPECTS.includes(aspectToRemove)) return;
 
-        const updatedAllAspects = allReviewAspects.filter(a => a !== aspectToRemove);
-        setAllReviewAspects(updatedAllAspects);
-
         const updatedSelected = selectedAspects.filter(a => a !== aspectToRemove);
-
         if (updatedSelected.length === 0) {
-            setAspectWarningPopup({
-                visible: true,
-                message: 'You must keep at least one aspect!'
-            });
+            setAspectWarningPopup({ visible: true, message: 'You must keep at least one aspect!' });
             setTimeout(() => setAspectWarningPopup({ visible: false, message: null }), 3000);
             return;
         }
 
+        setAllReviewAspects(allReviewAspects.filter(a => a !== aspectToRemove));
         setSelectedAspects(updatedSelected);
     };
 
@@ -202,10 +199,8 @@ export default function SettingsPage() {
             setActivateError('Invalid UUID format');
             return;
         }
-
         setActivateLoading(true);
         setActivateError(null);
-
         try {
             const result = await activateWebhookToken(specificTokenInput);
             setToken(result.token || specificTokenInput);
@@ -239,7 +234,6 @@ export default function SettingsPage() {
             const result = await deleteAllInactiveWebhookTokens();
             const message = result.message || `${result.deletedCount || 0} inactive token(s) deleted.`;
             setSuccessMessage(message);
-
             try {
                 const webhookData = await getActiveWebhookToken();
                 setToken(webhookData?.token || null);
@@ -248,7 +242,6 @@ export default function SettingsPage() {
                 setWebhookEnabled(false);
                 setToken(null);
             }
-
             setTimeout(() => setSuccessMessage(null), 3000);
         } catch (err) {
             setError(err.message || 'Error deleting inactive tokens');
@@ -262,19 +255,14 @@ export default function SettingsPage() {
         if (selectedAspects.includes(aspect)) {
             updatedAspects = selectedAspects.filter(a => a !== aspect);
             if (updatedAspects.length === 0) {
-                setAspectWarningPopup({
-                    visible: true,
-                    message: 'You must keep at least one aspect!'
-                });
+                setAspectWarningPopup({ visible: true, message: 'You must keep at least one aspect!' });
                 setTimeout(() => setAspectWarningPopup({ visible: false, message: null }), 3000);
                 return;
             }
         } else {
             updatedAspects = [...selectedAspects, aspect];
         }
-        updatedAspects = updatedAspects.sort(
-            (a, b) => allReviewAspects.indexOf(a) - allReviewAspects.indexOf(b)
-        );
+        updatedAspects = updatedAspects.sort((a, b) => allReviewAspects.indexOf(a) - allReviewAspects.indexOf(b));
         setSelectedAspects(updatedAspects);
     };
 
@@ -317,20 +305,16 @@ export default function SettingsPage() {
             setTimeout(() => setError(null), 3000);
             return;
         }
-
         setIsSaving(true);
         setError(null);
-
         try {
             const configDto = new RepositoryConfigDto({
-                aiModel: selectedAiModel ? {
-                    ai: selectedAiModel.ai,
-                    model: selectedAiModel.model
-                } : null,
+                aiModelDto: selectedAiModel ? { ai: selectedAiModel.ai, model: selectedAiModel.model } : null,
                 reviewAspects: selectedAspects,
-                reviewEnabled: reviewEnabled
+                reviewEnabled: reviewEnabled,
+                pushReviewEnabled: repoConfig?.pushReviewEnabled ?? true,
+                prReviewEnabled: repoConfig?.prReviewEnabled ?? true
             });
-
             if (applyToAll) {
                 await updateAllRepositoriesConfig(configDto.toJSON());
                 setSuccessMessage(`Configuration applied to all ${repositories.length} repositories!`);
@@ -361,175 +345,82 @@ export default function SettingsPage() {
         document.body.className = theme === 'light' ? 'bg-white text-black' : 'bg-black text-white';
     }, [theme]);
 
-    const ApiKeyProvider = ({ provider }) => {
-        const existingKey = apiKeys.find(k => k.provider === provider.id);
-        const [isEditing, setIsEditing] = useState(false);
-        const [inputValue, setInputValue] = useState('');
-        const [saving, setSaving] = useState(false);
-
-        const maskApiKey = (key) => {
-            if (!key || key.length <= 4) return '••••••••';
-            return '••••••••' + key.slice(-4);
-        };
-
-        const handleSave = async () => {
-            if (!inputValue.trim()) {
-                setError('Please enter an API key');
-                setTimeout(() => setError(null), 3000);
-                return;
-            }
-
-            try {
-                setSaving(true);
-                await saveApiKey(provider.id, inputValue);
-                await loadApiKeys();
-                setIsEditing(false);
-                setInputValue('');
-                setSuccessMessage(`${provider.name} API key saved successfully!`);
-                setTimeout(() => setSuccessMessage(null), 3000);
-            } catch (err) {
-                setError(`Failed to save ${provider.name} API key: ${err.message}`);
-                setTimeout(() => setError(null), 3000);
-            } finally {
-                setSaving(false);
-            }
-        };
-
-        const handleDelete = async () => {
-            if (!window.confirm(`Are you sure you want to delete your ${provider.name} API key?`)) {
-                return;
-            }
-
-            try {
-                setSaving(true);
-                await deleteApiKey(provider.id);
-                await loadApiKeys();
-                setSuccessMessage(`${provider.name} API key deleted successfully!`);
-                setTimeout(() => setSuccessMessage(null), 3000);
-            } catch (err) {
-                setError(`Failed to delete ${provider.name} API key: ${err.message}`);
-                setTimeout(() => setError(null), 3000);
-            } finally {
-                setSaving(false);
-            }
-        };
-
-        return (
-            <div className={`p-4 rounded-xl border ${theme === 'light' ? 'bg-blue-50/50 border-blue-200' : 'bg-purple-900/20 border-purple-500/30'}`}>
-                <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                        <h4 className="text-base font-semibold">{provider.name}</h4>
-                        {!isEditing && (
-                            <span className={`text-xs px-2 py-1 rounded-full font-medium ${
-                                existingKey
-                                    ? theme === 'light' ? 'bg-green-100 text-green-700' : 'bg-green-900/30 text-green-400'
-                                    : theme === 'light' ? 'bg-red-100 text-red-700' : 'bg-red-900/30 text-red-400'
-                            }`}>
-                                {existingKey ? '✓ Configured' : 'Not configured'}
-                            </span>
-                        )}
-                    </div>
-                </div>
-
-                {isEditing ? (
-                    <div className="space-y-3">
-                        <input
-                            type="password"
-                            value={inputValue}
-                            onChange={(e) => setInputValue(e.target.value)}
-                            placeholder={provider.placeholder}
-                            disabled={saving}
-                            className={`w-full px-3 py-2.5 rounded-lg border text-sm font-mono ${
-                                theme === 'light'
-                                    ? 'bg-white border-gray-300 text-black focus:border-blue-500 focus:ring-blue-500/30'
-                                    : 'bg-gray-800 border-gray-600 text-white focus:border-purple-500 focus:ring-purple-500/30'
-                            } focus:outline-none focus:ring-2`}
-                        />
-                        <p className={`text-xs ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
-                            {provider.helpText}
-                        </p>
-                        <div className="flex gap-2">
-                            <button
-                                onClick={handleSave}
-                                disabled={saving}
-                                className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
-                                    theme === 'light'
-                                        ? 'bg-green-600 hover:bg-green-700 text-white'
-                                        : 'bg-green-600 hover:bg-green-700 text-white'
-                                } disabled:opacity-50 disabled:cursor-not-allowed`}
-                            >
-                                {saving ? 'Saving...' : 'Save'}
-                            </button>
-                            <button
-                                onClick={() => {
-                                    setIsEditing(false);
-                                    setInputValue('');
-                                }}
-                                disabled={saving}
-                                className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
-                                    theme === 'light'
-                                        ? 'bg-gray-200 hover:bg-gray-300 text-gray-700'
-                                        : 'bg-gray-700 hover:bg-gray-600 text-gray-200'
-                                } disabled:opacity-50 disabled:cursor-not-allowed`}
-                            >
-                                Cancel
-                            </button>
-                        </div>
-                    </div>
-                ) : (
-                    <div>
-                        {existingKey ? (
-                            <div className="space-y-3">
-                                <div className={`px-3 py-2.5 rounded-lg font-mono text-sm ${
-                                    theme === 'light' ? 'bg-gray-100' : 'bg-gray-900/50'
-                                }`}>
-                                    <code>{maskApiKey(existingKey.apiKey)}</code>
-                                </div>
-                                <div className="flex gap-2">
-                                    <button
-                                        onClick={() => {
-                                            setIsEditing(true);
-                                            setInputValue(existingKey.apiKey || '');
-                                        }}
-                                        disabled={saving}
-                                        className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
-                                            theme === 'light'
-                                                ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                                                : 'bg-purple-600 hover:bg-purple-700 text-white'
-                                        } disabled:opacity-50 disabled:cursor-not-allowed`}
-                                    >
-                                        Update
-                                    </button>
-                                    <button
-                                        onClick={handleDelete}
-                                        disabled={saving}
-                                        className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
-                                            theme === 'light'
-                                                ? 'bg-red-500 hover:bg-red-600 text-white'
-                                                : 'bg-red-600 hover:bg-red-700 text-white'
-                                        } disabled:opacity-50 disabled:cursor-not-allowed`}
-                                    >
-                                        {saving ? 'Deleting...' : 'Delete'}
-                                    </button>
-                                </div>
-                            </div>
-                        ) : (
-                            <button
-                                onClick={() => setIsEditing(true)}
-                                className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
-                                    theme === 'light'
-                                        ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                                        : 'bg-purple-600 hover:bg-purple-700 text-white'
-                                }`}
-                            >
-                                Add API Key
-                            </button>
-                        )}
-                    </div>
-                )}
-            </div>
-        );
+    const handleAddModel = async () => {
+        if (!newModelAi.trim() || !newModelModel.trim() || !newModelLabel.trim()) return;
+        setAddModelLoading(true);
+        try {
+            await addAiModel(newModelAi.trim(), newModelModel.trim(), newModelLabel.trim());
+            setAiModels(await getAllAiModels());
+            setNewModelAi('');
+            setNewModelModel('');
+            setNewModelLabel('');
+            setShowAddModel(false);
+            setSuccessMessage('AI model added successfully!');
+            setTimeout(() => setSuccessMessage(null), 3000);
+        } catch (err) {
+            setError(err.message || 'Failed to add AI model');
+            setTimeout(() => setError(null), 3000);
+        } finally {
+            setAddModelLoading(false);
+        }
     };
+
+    const handleDeleteModel = async (id) => {
+        if (!window.confirm('Are you sure you want to delete this AI model?')) return;
+        setDeletingModelId(id);
+        try {
+            await deleteAiModel(id);
+            setAiModels(await getAllAiModels());
+            setSuccessMessage('AI model deleted successfully!');
+            setTimeout(() => setSuccessMessage(null), 3000);
+        } catch (err) {
+            setError(err.message || 'Failed to delete AI model');
+            setTimeout(() => setError(null), 3000);
+        } finally {
+            setDeletingModelId(null);
+        }
+    };
+
+    const handleSaveKey = async (providerId, providerLabel) => {
+        if (!keyInputValue.trim()) return;
+        setSavingKey(true);
+        try {
+            await saveApiKey(providerId, keyInputValue);
+            await loadApiKeys();
+            setKeyInputValue('');
+            setEditingKeyProvider(null);
+            setSuccessMessage(`${providerLabel} API key saved!`);
+            setTimeout(() => setSuccessMessage(null), 3000);
+        } catch (err) {
+            setError(`Failed to save key: ${err.message}`);
+            setTimeout(() => setError(null), 3000);
+        } finally {
+            setSavingKey(false);
+        }
+    };
+
+    const handleDeleteKey = async (providerId, providerLabel) => {
+        if (!window.confirm(`Delete your ${providerLabel} API key?`)) return;
+        setSavingKey(true);
+        try {
+            await deleteApiKey(providerId);
+            await loadApiKeys();
+            setEditingKeyProvider(null);
+            setSuccessMessage(`${providerLabel} API key deleted!`);
+            setTimeout(() => setSuccessMessage(null), 3000);
+        } catch (err) {
+            setError(`Failed to delete key: ${err.message}`);
+            setTimeout(() => setError(null), 3000);
+        } finally {
+            setSavingKey(false);
+        }
+    };
+
+    const inputCls = `px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 ${
+        theme === 'light'
+            ? 'bg-white border-gray-300 text-black focus:border-blue-500 focus:ring-blue-500/30'
+            : 'bg-gray-800 border-gray-600 text-white focus:border-purple-500 focus:ring-purple-500/30'
+    }`;
 
     if (loading) {
         return (
@@ -542,22 +433,13 @@ export default function SettingsPage() {
 
     return (
         <div className={`relative min-h-screen ${theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito'] flex flex-col`}>
-            {/* Background */}
             {theme === 'dark' && (
                 <div className="absolute inset-0 z-0 opacity-30">
                     <div className="absolute inset-0 bg-gradient-to-br from-purple-900 via-indigo-900 to-blue-900 animate-gradient-x"></div>
                     <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-transparent via-black/50 to-black opacity-70"></div>
                 </div>
             )}
-            {/*
-             * AppLayout gestionează sidebar + header + margin-left.
-             */}
-            <AppLayout
-                user={user}
-                theme={theme}
-                onThemeChange={setTheme}
-                onError={setError}
-            >
+            <AppLayout user={user} theme={theme} onThemeChange={setTheme} onError={setError}>
 
             {/* Success Popup */}
             {successMessage && (
@@ -599,12 +481,10 @@ export default function SettingsPage() {
                     <Link
                         to="/dashboard"
                         className={`text-sm font-medium ${
-                            theme === 'light'
-                                ? 'text-blue-600 hover:text-blue-500'
-                                : 'text-purple-600 hover:text-purple-500'
+                            theme === 'light' ? 'text-blue-600 hover:text-blue-500' : 'text-purple-600 hover:text-purple-500'
                         } underline-offset-2 hover:underline`}
                     >
-                         Back to Dashboard
+                        Back to Dashboard
                     </Link>
                 </div>
 
@@ -702,28 +582,198 @@ export default function SettingsPage() {
                     )}
                 </div>
 
-                {/* API Keys Configuration */}
-                <div className={`mb-6 p-4 sm:p-6 rounded-2xl border ${
-                    theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'
-                }`}>
-                    <h3 className="text-xl font-bold mb-4">API Keys</h3>
-                    <p className={`text-sm mb-4 ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
-                        Configure your API keys for different AI providers
-                    </p>
+                    {/* AI Keys + Models */}
+                    <div className={`mb-6 rounded-2xl border ${
+                        theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'
+                    }`}>
+                        <div
+                            className="flex items-center justify-between p-4 sm:p-5 cursor-pointer"
+                            onClick={() => setProvidersCollapsed(!providersCollapsed)}
+                        >
+                            <div className="flex items-center gap-3">
+                                <h3 className="text-lg font-bold">AI Providers</h3>
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                                    theme === 'light' ? 'bg-blue-100 text-blue-700' : 'bg-purple-900/50 text-purple-300'
+                                }`}>{aiModels.length} models</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                {!providersCollapsed && (
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); setShowAddModel(!showAddModel); }}
+                                        className={`text-xs font-medium px-2.5 py-1 rounded-lg transition ${
+                                            showAddModel
+                                                ? theme === 'light' ? 'bg-gray-200 text-gray-700' : 'bg-gray-700 text-gray-300'
+                                                : theme === 'light' ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-purple-600 hover:bg-purple-700 text-white'
+                                        }`}
+                                    >
+                                        {showAddModel ? 'Cancel' : '+ Model'}
+                                    </button>
+                                )}
+                                <ChevronDown
+                                    size={16}
+                                    className={`transition-transform duration-200 ${providersCollapsed ? '' : 'rotate-180'} ${
+                                        theme === 'light' ? 'text-gray-700' : 'text-gray-200'
+                                    }`}
+                                />
+                            </div>
+                        </div>
 
-                    {apiKeysLoading ? (
-                        <div className="flex items-center justify-center py-8">
-                            <div className={`animate-spin rounded-full h-6 w-6 ${theme === 'light' ? 'border-t-2 border-b-2 border-blue-600' : 'border-t-2 border-b-2 border-purple-600'}`}></div>
-                            <span className="ml-2">Loading API keys...</span>
-                        </div>
-                    ) : (
-                        <div className="space-y-4">
-                            <ApiKeyProvider provider={{ id: 'CHATGPT', name: 'OpenAI', placeholder: 'sk-...', helpText: 'Get your API key from platform.openai.com' }} />
-                            <ApiKeyProvider provider={{ id: 'ANTHROPIC', name: 'Anthropic', placeholder: 'sk-ant-...', helpText: 'Get your API key from console.anthropic.com' }} />
-                            <ApiKeyProvider provider={{ id: 'GEMINI', name: 'Google Gemini', placeholder: 'AIza...', helpText: 'Get your API key from aistudio.google.com' }} />
-                        </div>
-                    )}
-                </div>
+                        {!providersCollapsed && (
+                            <div className="px-4 sm:px-5 pb-4 sm:pb-5 space-y-3">
+
+                                {/* Add Model Form */}
+                                {showAddModel && (
+                                    <div className={`p-3 rounded-xl border border-dashed ${
+                                        theme === 'light' ? 'bg-gray-50 border-gray-300' : 'bg-gray-900/40 border-gray-600'
+                                    }`}>
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                            <select value={newModelAi} onChange={(e) => setNewModelAi(e.target.value)} className={inputCls}>
+                                                <option value="">Select Provider</option>
+                                                {providers.map((p) => (
+                                                    <option key={p.id} value={p.aiKey}>{p.label}</option>
+                                                ))}
+                                            </select>
+                                            <input
+                                                type="text"
+                                                placeholder="Model ID (e.g. claude-opus-4-6)"
+                                                value={newModelModel}
+                                                onChange={(e) => setNewModelModel(e.target.value)}
+                                                className={inputCls}
+                                            />
+                                            <input
+                                                type="text"
+                                                placeholder="Label (e.g. Claude Opus 4.6)"
+                                                value={newModelLabel}
+                                                onChange={(e) => setNewModelLabel(e.target.value)}
+                                                onKeyDown={(e) => e.key === 'Enter' && handleAddModel()}
+                                                className={inputCls}
+                                            />
+                                        </div>
+                                        <button
+                                            onClick={handleAddModel}
+                                            disabled={addModelLoading || !newModelAi.trim() || !newModelModel.trim() || !newModelLabel.trim()}
+                                            className={`mt-2 w-full py-1.5 rounded-lg text-sm font-medium transition ${
+                                                theme === 'light' ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-purple-600 hover:bg-purple-700 text-white'
+                                            } disabled:opacity-50 disabled:cursor-not-allowed`}
+                                        >
+                                            {addModelLoading ? 'Adding...' : 'Add Model'}
+                                        </button>
+                                    </div>
+                                )}
+
+                                {providers.map((provider) => {
+                                    const providerModels = aiModels.filter(m => m.ai === provider.aiKey);
+                                    const existingKey = apiKeys.find(k => k.provider === provider.id);
+                                    const isEditingKey = editingKeyProvider === provider.id;
+
+                                    return (
+                                        <div key={provider.id} className={`rounded-xl border ${
+                                            theme === 'light' ? 'border-gray-200 bg-gray-50/60' : 'border-gray-700/60 bg-gray-900/30'
+                                        }`}>
+                                            <div className="flex items-center justify-between px-3 py-2.5">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-sm font-bold">{provider.label}</span>
+                                                    <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${
+                                                        existingKey
+                                                            ? theme === 'light' ? 'bg-green-100 text-green-700' : 'bg-green-900/30 text-green-400'
+                                                            : theme === 'light' ? 'bg-red-100 text-red-600'    : 'bg-red-900/30 text-red-400'
+                                                    }`}>
+                                                        {existingKey ? '✓ Key Configured' : 'No Key Configured'}
+                                                    </span>
+                                                    <span className={`text-xs ${theme === 'light' ? 'text-gray-400' : 'text-gray-500'}`}>
+                                                        {providerModels.length} model{providerModels.length !== 1 ? 's' : ''}
+                                                    </span>
+                                                </div>
+                                                <button
+                                                    onClick={() => {
+                                                        setEditingKeyProvider(isEditingKey ? null : provider.id);
+                                                        setKeyInputValue('');
+                                                    }}
+                                                    className={`text-xs px-2 py-1 rounded-lg transition ${
+                                                        isEditingKey
+                                                            ? theme === 'light' ? 'bg-gray-200 text-gray-600' : 'bg-gray-700 text-gray-300'
+                                                            : theme === 'light' ? 'text-blue-600 hover:bg-blue-50' : 'text-purple-400 hover:bg-purple-900/20'
+                                                    }`}
+                                                >
+                                                    {isEditingKey ? 'Cancel' : existingKey ? 'Update key' : 'Add key'}
+                                                </button>
+                                            </div>
+
+                                            {isEditingKey && (
+                                                <div className={`mx-3 mb-3 p-2.5 rounded-lg border ${
+                                                    theme === 'light' ? 'bg-white border-gray-200' : 'bg-gray-800 border-gray-600'
+                                                }`}>
+                                                    <div className="flex gap-2">
+                                                        <input
+                                                            type="password"
+                                                            value={keyInputValue}
+                                                            onChange={(e) => setKeyInputValue(e.target.value)}
+                                                            placeholder={provider.placeholder}
+                                                            onKeyDown={(e) => e.key === 'Enter' && handleSaveKey(provider.id, provider.label)}
+                                                            className={`flex-1 px-3 py-1.5 rounded-lg border text-sm font-mono focus:outline-none focus:ring-2 ${
+                                                                theme === 'light'
+                                                                    ? 'bg-gray-50 border-gray-300 text-black focus:border-blue-500 focus:ring-blue-500/30'
+                                                                    : 'bg-gray-900 border-gray-600 text-white focus:border-purple-500 focus:ring-purple-500/30'
+                                                            }`}
+                                                        />
+                                                        <button
+                                                            onClick={() => handleSaveKey(provider.id, provider.label)}
+                                                            disabled={savingKey || !keyInputValue.trim()}
+                                                            className="px-3 py-1.5 rounded-lg text-sm font-medium bg-green-600 hover:bg-green-700 text-white disabled:opacity-50 transition"
+                                                        >
+                                                            {savingKey ? '...' : 'Save'}
+                                                        </button>
+                                                        {existingKey && (
+                                                            <button
+                                                                onClick={() => handleDeleteKey(provider.id, provider.label)}
+                                                                disabled={savingKey}
+                                                                className={`px-3 py-1.5 rounded-lg text-sm transition disabled:opacity-50 ${
+                                                                    theme === 'light' ? 'text-red-500 hover:bg-red-50' : 'text-red-400 hover:bg-red-900/20'
+                                                                }`}
+                                                            >
+                                                                Delete
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                    <p className={`text-xs mt-1.5 ${theme === 'light' ? 'text-gray-400' : 'text-gray-500'}`}>
+                                                        {provider.helpText}
+                                                    </p>
+                                                </div>
+                                            )}
+
+                                            {providerModels.length > 0 && (
+                                                <div className="mx-3 mb-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5">
+                                                    {providerModels.map((m) => (
+                                                        <div
+                                                            key={m.id}
+                                                            className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg ${
+                                                                theme === 'light' ? 'bg-white hover:bg-gray-100' : 'bg-gray-800/60 hover:bg-gray-700/60'
+                                                            } transition`}
+                                                        >
+                                                            <div className="min-w-0 flex-1">
+                                                                <p className="text-xs font-medium truncate">{m.label}</p>
+                                                                <code className={`text-xs truncate block ${
+                                                                    theme === 'light' ? 'text-gray-400' : 'text-gray-500'
+                                                                }`}>{m.model}</code>
+                                                            </div>
+                                                            <button
+                                                                onClick={() => handleDeleteModel(m.id)}
+                                                                disabled={deletingModelId === m.id}
+                                                                className="ml-1.5 flex-shrink-0 w-7 h-7 flex items-center justify-center rounded text-red-500 hover:bg-red-100 dark:hover:bg-red-900/30 transition disabled:opacity-30"
+                                                                title="Delete"
+                                                            >
+                                                                {deletingModelId === m.id ? '…' : <Trash2 size={15} />}
+                                                            </button>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
 
                 {/* Repository Configuration */}
                 <div className={`mb-6 p-4 sm:p-6 rounded-2xl border ${
@@ -774,15 +824,39 @@ export default function SettingsPage() {
                         <>
                             {/* AI Model */}
                             <div className="mb-6">
-                                <label className="flex items-center gap-3 cursor-pointer mb-4">
-                                    <input
-                                        type="checkbox"
-                                        checked={reviewEnabled}
-                                        onChange={(e) => setReviewEnabled(e.target.checked)}
-                                        className="h-5 w-5 rounded"
-                                    />
-                                    <span className="text-base font-medium">Enable AI Review</span>
-                                </label>
+                                <div className="flex flex-wrap items-center gap-6 mb-4">
+                                    <label className="flex items-center gap-3 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={reviewEnabled}
+                                            onChange={(e) => setReviewEnabled(e.target.checked)}
+                                            className="h-5 w-5 rounded"
+                                        />
+                                        <span className="text-base font-medium">Enable AI Review</span>
+                                    </label>
+
+                                    <label className={`flex items-center gap-3 cursor-pointer ${!reviewEnabled ? 'opacity-40' : ''}`}>
+                                        <input
+                                            type="checkbox"
+                                            checked={repoConfig?.pushReviewEnabled ?? true}
+                                            onChange={(e) => setRepoConfig(prev => ({ ...prev, pushReviewEnabled: e.target.checked }))}
+                                            disabled={!reviewEnabled}
+                                            className="h-5 w-5 rounded"
+                                        />
+                                        <span className="text-base font-medium">Push</span>
+                                    </label>
+
+                                    <label className={`flex items-center gap-3 cursor-pointer ${!reviewEnabled ? 'opacity-40' : ''}`}>
+                                        <input
+                                            type="checkbox"
+                                            checked={repoConfig?.prReviewEnabled ?? true}
+                                            onChange={(e) => setRepoConfig(prev => ({ ...prev, prReviewEnabled: e.target.checked }))}
+                                            disabled={!reviewEnabled}
+                                            className="h-5 w-5 rounded"
+                                        />
+                                        <span className="text-base font-medium">Pull Request</span>
+                                    </label>
+                                </div>
 
                                 <select
                                     value={selectedAiModel?.model || ''}
@@ -796,12 +870,29 @@ export default function SettingsPage() {
                                     } focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:opacity-50`}
                                 >
                                     <option value="">Select AI Model</option>
-                                    {aiModels.map((model) => (
-                                        <option key={model.id} value={model.model}>
-                                            {model.label} ({model.ai})
-                                        </option>
-                                    ))}
+                                    {providers.map((provider) => {
+                                        const providerModels = aiModels.filter(m => m.ai === provider.aiKey);
+                                        if (providerModels.length === 0) return null;
+                                        const hasKey = apiKeys.some(k => k.provider === provider.id);
+                                        return (
+                                            <optgroup key={provider.id} label={`${provider.label}${hasKey ? '' : ' (no API key)'}`}>
+                                                {providerModels.map((model) => (
+                                                    <option key={model.id} value={model.model} disabled={!hasKey}>
+                                                        {model.label}{!hasKey ? ' — key required' : ''}
+                                                    </option>
+                                                ))}
+                                            </optgroup>
+                                        );
+                                    })}
                                 </select>
+                                {selectedAiModel && !apiKeys.some(k => {
+                                    const provider = providers.find(p => p.aiKey === selectedAiModel.ai);
+                                    return provider && k.provider === provider.id;
+                                }) && (
+                                    <p className="mt-1.5 text-xs text-red-500">
+                                         The selected model's provider has no API key configured.
+                                    </p>
+                                )}
                             </div>
 
                             {/* Review Aspects */}
@@ -815,9 +906,7 @@ export default function SettingsPage() {
                                         value={newAspect}
                                         onChange={(e) => setNewAspect(e.target.value)}
                                         onKeyDown={(e) => {
-                                            if (e.key === 'Enter' && newAspect.trim()) {
-                                                handleAddCustomAspect();
-                                            }
+                                            if (e.key === 'Enter' && newAspect.trim()) handleAddCustomAspect();
                                         }}
                                         className={`flex-1 px-3 py-2 rounded-lg border text-sm ${
                                             theme === 'light'

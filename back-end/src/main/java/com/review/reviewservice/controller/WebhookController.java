@@ -3,11 +3,11 @@ package com.review.reviewservice.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.*;
+import com.review.reviewservice.dto.ai.AiModelDto;
 import com.review.reviewservice.dto.bitbucket.BitbucketPullRequestPayload;
 import com.review.reviewservice.dto.bitbucket.BitbucketPushPayload;
 
 import com.review.reviewservice.exceptions.ResourceNotFoundException;
-import com.review.reviewservice.model.entity.AiModel;
 import com.review.reviewservice.model.entity.User;
 import com.review.reviewservice.model.entity.WebhookToken;
 import com.review.reviewservice.model.repository.WebhookTokenRepository;
@@ -16,15 +16,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+
 
 @Slf4j
 @RestController
@@ -50,10 +46,20 @@ public class WebhookController {
         String configUsername = configUser.getUsername();
 
         if (rawPayload.containsKey("push")) {
+            RepositoryDto repoDto = getRepoDtoFromPayload(rawPayload, configUsername);
+            if (repoDto != null && (!repoDto.reviewEnabled() || !repoDto.pushReviewEnabled())) {
+                log.info("Push review disabled for repo, skipping");
+                return ResponseEntity.ok("Push review disabled");
+            }
             return handlePushEvent(rawPayload, configUser, configUsername);
         }
 
         if (rawPayload.containsKey("pullrequest")) {
+            RepositoryDto repoDto = getRepoDtoFromPayload(rawPayload, configUsername);
+            if (repoDto != null && (!repoDto.reviewEnabled() || !repoDto.prReviewEnabled())) {
+                log.info("PR review disabled for repo, skipping");
+                return ResponseEntity.ok("PR review disabled");
+            }
             return handlePullRequestEvent(rawPayload, configUser, configUsername);
         }
 
@@ -98,9 +104,9 @@ public class WebhookController {
                     commitHash.substring(0, 7), repoFullName, authorDisplayName);
 
             RepositoryDto repoDto = repositoryService.getByFullName(repoFullName, configUsername);
-            AiModel aiModel = repoDto.aiModel();
-            String aiName = aiModel != null ? aiModel.getAi().toLowerCase() : StringConstants.DEFAULT_REPOSITORY_AI_NAME;
-            String modelName = aiModel != null ? aiModel.getModel() : StringConstants.DEFAULT_REPOSITORY_AI_MODEL;
+            AiModelDto aiModelDto = repoDto.aiModelDto();
+            String aiName = aiModelDto != null ? aiModelDto.ai().toLowerCase() : StringConstants.DEFAULT_REPOSITORY_AI_NAME;
+            String modelName = aiModelDto != null ? aiModelDto.model() : StringConstants.DEFAULT_REPOSITORY_AI_MODEL;
             List<String> aspects = (repoDto.reviewAspects() != null && !repoDto.reviewAspects().isEmpty())
                     ? repoDto.reviewAspects()
                     : StringConstants.DEFAULT_ASPECTS;
@@ -161,9 +167,9 @@ public class WebhookController {
             String repoFullName = payload.getRepository().getFullName();
 
             RepositoryDto repoDto = repositoryService.getByFullName(repoFullName, configUsername);
-            AiModel aiModel = repoDto.aiModel();
-            String aiName = aiModel != null ? aiModel.getAi().toLowerCase() : StringConstants.DEFAULT_REPOSITORY_AI_NAME;
-            String modelName = aiModel != null ? aiModel.getModel() : StringConstants.DEFAULT_REPOSITORY_AI_MODEL;
+            AiModelDto aiModelDto = repoDto.aiModelDto();
+            String aiName = aiModelDto != null ? aiModelDto.ai().toLowerCase() : StringConstants.DEFAULT_REPOSITORY_AI_NAME;
+            String modelName = aiModelDto != null ? aiModelDto.model() : StringConstants.DEFAULT_REPOSITORY_AI_MODEL;
             List<String> aspects = (repoDto.reviewAspects() != null && !repoDto.reviewAspects().isEmpty())
                     ? repoDto.reviewAspects()
                     : StringConstants.DEFAULT_ASPECTS;
@@ -193,6 +199,19 @@ public class WebhookController {
         } catch (Exception e) {
             log.error("Failed to parse PR event: {}", e.getMessage(), e);
             return ResponseEntity.badRequest().body("Invalid PR payload");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private RepositoryDto getRepoDtoFromPayload(Map<String, Object> rawPayload, String configUsername) {
+        try {
+            Map<String, Object> repo = (Map<String, Object>) rawPayload.get("repository");
+            if (repo == null) return null;
+            String fullName = (String) repo.get("full_name");
+            return fullName != null ? repositoryService.getByFullName(fullName, configUsername) : null;
+        } catch (Exception e) {
+            log.warn("Could not fetch repo config for event filtering: {}", e.getMessage());
+            return null;
         }
     }
 

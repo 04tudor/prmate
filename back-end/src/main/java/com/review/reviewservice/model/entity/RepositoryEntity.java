@@ -55,6 +55,12 @@ public class RepositoryEntity {
     @OneToMany(mappedBy = "repository", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Feedback> feedbacks = new ArrayList<>();
 
+    @Column(name = "push_review_enabled")
+    private boolean pushReviewEnabled = true;
+
+    @Column(name = "pr_review_enabled")
+    private boolean prReviewEnabled = true;
+
     @PrePersist
     public void prePersist() {
         if (reviewAspects == null || reviewAspects.isEmpty()) {

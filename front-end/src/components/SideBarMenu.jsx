@@ -109,6 +109,30 @@ export default function SideBarMenu({ user, theme, isOpen, onToggle, onThemeChan
                     <SectionLabel label="Menu" />
                     <div className="space-y-1 px-3">
 
+                        {/* Dashboard */}
+                        <button onClick={() => navigate('/dashboard')}
+                                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
+                                transition-all duration-200 ${navBtn('/dashboard')}`}>
+                            <LayoutDashboard size={20} />
+                            <span>Dashboard</span>
+                        </button>
+
+                        {/* Project Analysis */}
+                        <button onClick={() => navigate('/project-analysis')}
+                                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
+                                transition-all duration-200 ${navBtn('/project-analysis')}`}>
+                            <FaChartLine size={20} />
+                            <span>Project Analysis</span>
+                        </button>
+
+                        {/* Statistics */}
+                        <button onClick={() => navigate('/statistics')}
+                                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
+                                transition-all duration-200 ${navBtn('/statistics')}`}>
+                            <BarChart3 size={20} />
+                            <span>Statistics</span>
+                        </button>
+
                         {/* How to use */}
                         <button onClick={() => navigate('/instructions')}
                                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
@@ -155,28 +179,6 @@ export default function SideBarMenu({ user, theme, isOpen, onToggle, onThemeChan
                             )}
                         </div>
 
-                        {/* Dashboard */}
-                        <button onClick={() => navigate('/dashboard')}
-                                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
-                                transition-all duration-200 ${navBtn('/dashboard')}`}>
-                            <LayoutDashboard size={20} />
-                            <span>Dashboard</span>
-                        </button>
-
-                        {/* Dashboard */}
-                        <button onClick={() => navigate('/statistics')}
-                                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
-                                transition-all duration-200 ${navBtn('/statistics')}`}>
-                            <BarChart3 size={20} />
-                            <span>Statistics</span>
-                        </button>
-                        {/* Project Analysis */}
-                        <button onClick={() => navigate('/project-analysis')}
-                                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
-                                transition-all duration-200 ${navBtn('/project-analysis')}`}>
-                            <FaChartLine size={20} />
-                            <span>Project Analysis</span>
-                        </button>
                     </div>
 
                     {/*  Admin  */}

@@ -1,14 +1,8 @@
 
-export const AI_MODELS = [
-    { id: 1, ai: 'ChatGPT', model: 'gpt-5.2', label: 'GPT-5.2' },
-    { id: 2, ai: 'ChatGPT', model: 'gpt-4o-mini', label: 'GPT-4o-mini' },
-    { id: 3, ai: 'Anthropic', model: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5' },
-    { id: 4, ai: 'Anthropic', model: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' },
-    { id: 5, ai: 'Anthropic', model: 'claude-opus-4-5-20251101', label: 'Claude Opus 4.5' },
-    { id: 6, ai: 'Anthropic', model: 'claude-opus-4-6', label: 'Claude Opus 4.6' },
-    { id: 7, ai: 'Gemini', model: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-    { id: 8, ai: 'Gemini', model: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-    { id: 9, ai: 'Gemini', model: 'gemini-3-deep-think', label: 'Gemini 3 Flash' },
+export const PROVIDERS = [
+    { id: 'ANTHROPIC', label: 'Anthropic', aiKey: 'Anthropic', placeholder: 'sk-ant-...', helpText: 'console.anthropic.com' },
+    { id: 'CHATGPT',   label: 'OpenAI',    aiKey: 'ChatGPT',   placeholder: 'sk-...',     helpText: 'platform.openai.com'   },
+    { id: 'GEMINI',    label: 'Gemini',    aiKey: 'Gemini',    placeholder: 'AIza...',    helpText: 'aistudio.google.com'   },
 ];
 
 export const PROMPT_KEY = [
@@ -22,7 +16,5 @@ export const PROMPT_KEY = [
 
 ];
 
-
-export const getAiModelByValue = (modelValue) => {
-    return AI_MODELS.find(m => m.model === modelValue) || null;
-};
+export const FEEDBACK_TYPES = ['PR_REVIEW', 'PUSH_REVIEW', 'PROJECT_ANALYSIS', 'PROJECT_AUDIT'];
+export const STATUSES = ['PROCESSING', 'COMPLETED', 'FAILED'];

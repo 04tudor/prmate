@@ -16,11 +16,12 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import AppLayout from '../components/AppLayout';
-import { AI_MODELS } from '../constants/StringConstants';
+import { getAllAiModels } from '../api/chat';
 import Footer from "../components/Footer";
+import {FEEDBACK_TYPES, STATUSES} from "../constants/StringConstants"
 
-const FEEDBACK_TYPES = ['PR_REVIEW', 'PUSH_REVIEW', 'PROJECT_ANALYSIS', 'PROJECT_AUDIT'];
-const STATUSES = ['PROCESSING', 'COMPLETED', 'FAILED'];
+const feedback_types =FEEDBACK_TYPES;
+const statuses = STATUSES;
 
 export default function StatisticsPage() {
     const [user, setUser] = useState(null);
@@ -37,6 +38,8 @@ export default function StatisticsPage() {
     const [initialLoadDone, setInitialLoadDone] = useState(false);
     const [repositories, setRepositories] = useState([]);
 
+    const [aiModels, setAiModels] = useState([]);
+
     const [filters, setFilters] = useState({
         startDate: '',
         endDate: '',
@@ -48,6 +51,10 @@ export default function StatisticsPage() {
 
     const navigate = useNavigate();
     const { theme, setTheme } = useTheme();
+
+    useEffect(() => {
+        getAllAiModels().then(setAiModels).catch(console.error);
+    }, []);
 
     useEffect(() => {
         async function fetchUser() {
@@ -293,7 +300,7 @@ export default function StatisticsPage() {
                                             <option value="">All Models</option>
                                             {['ChatGPT', 'Anthropic', 'Gemini'].map(ai => (
                                                 <optgroup key={ai} label={ai}>
-                                                    {AI_MODELS.filter(m => m.ai === ai).map(m => (
+                                                    {aiModels.filter(m => m.ai === ai).map(m => (
                                                         <option key={m.id} value={m.model}>{m.label}</option>
                                                     ))}
                                                 </optgroup>
@@ -304,14 +311,14 @@ export default function StatisticsPage() {
                                         <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Status</label>
                                         <select name="status" value={filters.status} onChange={handleFilterChange} className={inputClass}>
                                             <option value="">All Statuses</option>
-                                            {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                                            {statuses.map(s => <option key={s} value={s}>{s}</option>)}
                                         </select>
                                     </div>
                                     <div>
                                         <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Feedback Type</label>
                                         <select name="feedbackType" value={filters.feedbackType} onChange={handleFilterChange} className={inputClass}>
                                             <option value="">All Types</option>
-                                            {FEEDBACK_TYPES.map(t => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
+                                            {feedback_types.map(t => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
                                         </select>
                                     </div>
                                     <div>

@@ -58,37 +58,51 @@ export async function updateRepositoryConfig(repoId, configDto) {
 
 
 
-export async function analyzeProject(repoId, branch = null) {
-    const url = branch
-        ? `${BASE_URL}/repositories/${repoId}/analyze?branch=${encodeURIComponent(branch)}`
-        : `${BASE_URL}/repositories/${repoId}/analyze`;
+export async function analyzeProject(repoId, branch = null, ai = null, model = null) {
+    let url = `${BASE_URL}/repositories/${repoId}/analyze?`;
+
+    if (branch) {
+        url += `branch=${encodeURIComponent(branch)}&`;
+    }
+    if (ai) {
+        url += `ai=${encodeURIComponent(ai)}&`;
+    }
+    if (model) {
+        url += `model=${encodeURIComponent(model)}&`;
+    }
+
+    url = url.replace(/&$/, '');
 
     const response = await fetch(url, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' }
     });
-    return handleResponse(
-        response,
-        'failed to start project analysis'
-    );
+    return handleResponse(response, 'failed to start project analysis');
 }
 
 
-export async function auditProject(repoId, branch = null) {
-    const url = branch
-        ? `${BASE_URL}/repositories/${repoId}/audit?branch=${encodeURIComponent(branch)}`
-        : `${BASE_URL}/repositories/${repoId}/audit`;
+export async function auditProject(repoId, branch = null, ai = null, model = null) {
+    let url = `${BASE_URL}/repositories/${repoId}/audit?`;
+
+    if (branch) {
+        url += `branch=${encodeURIComponent(branch)}&`;
+    }
+    if (ai) {
+        url += `ai=${encodeURIComponent(ai)}&`;
+    }
+    if (model) {
+        url += `model=${encodeURIComponent(model)}&`;
+    }
+
+    url = url.replace(/&$/, '');
 
     const response = await fetch(url, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' }
     });
-    return handleResponse(
-        response,
-        'failed to start project audit'
-    );
+    return handleResponse(response, 'failed to start project audit');
 }
 
 

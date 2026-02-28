@@ -25,10 +25,12 @@ public class ProjectAuditController {
     public ResponseEntity<Map<String, Object>> auditProject(
             @PathVariable Long repoId,
             @RequestParam(required = false) String branch,
+            @RequestParam(required = false) String ai,
+            @RequestParam(required = false) String model,
             @AuthenticationPrincipal OAuth2User oauthUser) {
         String username = authHelper.getCurrentUsername(oauthUser);
 
-        projectAuditService.auditProjectAsync(repoId, branch, username);
+        projectAuditService.auditProjectAsync(repoId, branch, username, ai, model);
 
         return ResponseEntity.accepted().body(Map.of(
                 "message", "Project audit started",

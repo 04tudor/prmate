@@ -134,6 +134,13 @@ public class RepositoryService {
         if (configDto.reviewEnabled() != null) {
             repo.setReviewEnabled(configDto.reviewEnabled());
         }
+        if (configDto.pushReviewEnabled() != null) {
+            repo.setPushReviewEnabled(configDto.pushReviewEnabled());
+        }
+
+        if (configDto.prReviewEnabled() != null) {
+            repo.setPrReviewEnabled(configDto.prReviewEnabled());
+        }
 
         repo.setLastConfigUpdatedAt(LocalDateTime.now());
     }

@@ -1,7 +1,5 @@
 package com.review.reviewservice.service.review;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.review.reviewservice.constants.PriceConstants;
 import com.review.reviewservice.constants.PromptConstants;
 import com.review.reviewservice.constants.StringConstants;
@@ -17,7 +15,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -39,13 +36,16 @@ public class ProjectAuditService {
     private final AiPromptService promptService;
     private final ReviewResponseService reviewResponseService;
     private final SimpMessagingTemplate messagingTemplate;
-    private final ObjectMapper objectMapper;
 
     /**
      * analysis of the project structure, architecture, and quality.
      */
     public void auditProjectAsync(Long repoId, String branch, String username) {
-        RepoAnalysisContext context = feedbackUpdateService.prepareAuditContext(repoId, username);
+        auditProjectAsync(repoId, branch, username, null, null);
+    }
+
+    public void auditProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel) {
+        RepoAnalysisContext context = feedbackUpdateService.prepareAuditContext(repoId, username, overrideAi, overrideModel);
         CompletableFuture.runAsync(() -> {
             try {
                 executeAudit(context, branch, username);
@@ -60,6 +60,7 @@ public class ProjectAuditService {
             }
         });
     }
+
 
     private void executeAudit(RepoAnalysisContext context, String branch, String username) {
         try {
@@ -137,7 +138,7 @@ public class ProjectAuditService {
 
             log.info("Audit tokens - input: {}, output: {}, cost: ${}", inputTokens, outputTokens, cost);
 
-            String auditResult = extractAuditAnalysis(rawResponse);
+            String auditResult = reviewResponseService.extractContentForAudit(rawResponse, context.aiType());
             log.info("Extracted audit result, length: {}", auditResult.length());
 
             if (auditResult.isBlank()) {
@@ -176,6 +177,7 @@ public class ProjectAuditService {
             ));
         }
     }
+
     private String appendCostInfo(String content, int totalTokens, BigDecimal cost) {
         if (content == null) {
             content = "";
@@ -267,95 +269,6 @@ public class ProjectAuditService {
         return promptTokens + contentTokens;
     }
 
-    /**
-     * Extracts the audit analysis from the AI response.
-     * Handles multiple response formats:
-     * 1. Anthropic API format with content array
-     * 2. OpenAI format with direct text
-     * 3. Custom JSON with various field names
-     * 4. Plain text responses
-     */
-    private String extractAuditAnalysis(String rawResponse) {
-        if (rawResponse == null || rawResponse.isBlank()) {
-            log.warn("Raw response is null or blank");
-            return "No audit analysis generated";
-        }
-
-        try {
-            JsonNode rootNode = objectMapper.readTree(rawResponse);
-
-            if (rootNode.has("content") && rootNode.get("content").isArray()) {
-                JsonNode contentArray = rootNode.get("content");
-
-                for (JsonNode contentItem : contentArray) {
-                    if (contentItem.has("type") && "text".equals(contentItem.get("type").asText())) {
-                        String text = contentItem.get("text").asText();
-                        if (text != null && !text.isBlank()) {
-                            log.info("Extracted audit analysis from content array, length: {}", text.length());
-                            return text;
-                        }
-                    }
-                }
-                log.warn("Content array found but no text type with content");
-            }
-
-            String[] possibleFields = {"analysis", "audit", "report", "text", "generalFeedback", "content"};
-            for (String field : possibleFields) {
-                if (rootNode.has(field)) {
-                    JsonNode fieldNode = rootNode.get(field);
-
-                    if (fieldNode.isTextual()) {
-                        String text = fieldNode.asText();
-                        if (!text.isBlank()) {
-                            log.info("Extracted analysis from '{}' field", field);
-                            return text;
-                        }
-                    }
-
-                    if (fieldNode.isObject() && fieldNode.has("text")) {
-                        String text = fieldNode.get("text").asText();
-                        if (!text.isBlank()) {
-                            log.info("Extracted analysis from '{}.text' field", field);
-                            return text;
-                        }
-                    }
-                }
-            }
-
-            StringBuilder fieldNames = new StringBuilder();
-            rootNode.fieldNames().forEachRemaining(field -> {
-                if (fieldNames.length() > 0) fieldNames.append(", ");
-                fieldNames.append(field);
-            });
-            log.warn("JSON parsed but no recognized structure. Available fields: {}", fieldNames);
-
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-            log.debug("Could not parse as JSON, trying plain text extraction: {}", e.getMessage());
-        }
-
-        String cleaned = rawResponse.trim();
-
-        if (cleaned.startsWith("```json")) {
-            cleaned = cleaned.replaceFirst("^```json\\s*", "").replaceFirst("```\\s*$", "");
-            try {
-                return extractAuditAnalysis(cleaned);
-            } catch (Exception e) {
-                log.debug("Failed to parse cleaned JSON: {}", e.getMessage());
-            }
-        }
-
-        if (cleaned.startsWith("```")) {
-            cleaned = cleaned.replaceFirst("^```[a-zA-Z]*\\s*", "").replaceFirst("```\\s*$", "");
-        }
-
-        if (cleaned.length() > 100) {
-            log.info("Using cleaned raw response as audit analysis (length: {})", cleaned.length());
-            return cleaned;
-        }
-
-        log.error("Failed to extract meaningful audit analysis from response");
-        return "Unable to extract audit analysis from AI response";
-    }
 
     private int extractScoreFromContent(String content) {
         if (content == null || content.isBlank()) {

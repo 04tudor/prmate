@@ -3,7 +3,6 @@ package com.review.reviewservice.service.review;
 import com.review.reviewservice.constants.PriceConstants;
 import com.review.reviewservice.constants.PromptConstants;
 import com.review.reviewservice.constants.StringConstants;
-import com.review.reviewservice.dto.FeedbackDto;
 import com.review.reviewservice.dto.FeedbackStatus;
 import com.review.reviewservice.dto.FeedbackType;
 import com.review.reviewservice.dto.RepoAnalysisContext;
@@ -41,13 +40,12 @@ public class ProjectAnalysisService {
     private final AiPromptService promptService;
     private final ReviewResponseService reviewResponseService;
     private final SimpMessagingTemplate messagingTemplate;
-
     /**
      *  full project analysis for a repository.
      */
     @Transactional
-    public void analyzeProjectAsync(Long repoId, String branch, String username) {
-        RepoAnalysisContext context = prepareAnalysisContext(repoId, username);
+    public void analyzeProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel) {
+        RepoAnalysisContext context = prepareAnalysisContext(repoId, username, overrideAi, overrideModel);
         CompletableFuture.runAsync(() -> {
             try {
                 executeAnalysis(context, branch, username);
@@ -63,7 +61,12 @@ public class ProjectAnalysisService {
         });
     }
 
-    private RepoAnalysisContext prepareAnalysisContext(Long repoId, String username) {
+    @Transactional
+    public void analyzeProjectAsync(Long repoId, String branch, String username) {
+        analyzeProjectAsync(repoId, branch, username, null, null);
+    }
+
+    private RepoAnalysisContext prepareAnalysisContext(Long repoId, String username, String overrideAi, String overrideModel) {
         RepositoryEntity repository = repositoryService.getRepositoryEntityById(repoId, username);
         String repoFullName = repository.getFullName();
         String aiType = StringConstants.DEFAULT_REPOSITORY_AI_NAME;
@@ -72,6 +75,12 @@ public class ProjectAnalysisService {
         if (repository.getAiModel() != null) {
             aiType = repository.getAiModel().getAi();
             modelName = repository.getAiModel().getModel();
+        }
+
+        if (overrideAi != null && !overrideAi.isBlank() &&
+                overrideModel != null && !overrideModel.isBlank()) {
+            aiType = overrideAi;
+            modelName = overrideModel;
         }
 
         Feedback feedback = new Feedback();
@@ -164,60 +173,7 @@ public class ProjectAnalysisService {
         }
     }
 
-    @Transactional
-    public FeedbackDto analyzeProject(Long repoId, String branch, String username) {
-        RepoAnalysisContext context = prepareAnalysisContext(repoId, username);
-        try {
-            List<FileData> files = bitbucketService.getAllRepositoryFiles(context.repoFullName(), branch, username);
 
-            if (files.isEmpty()) {
-                updateFeedbackAsFailed(context.feedbackId(), "No code files found in repository");
-                return null;
-            }
-
-            log.info("Found {} files for project analysis in {}", files.size(), context.repoFullName());
-
-            String systemPrompt = getProjectAnalysisPrompt();
-            List<String> fileMessages = files.stream()
-                    .map(f -> "File: " + f.getPath() + "\n<file>\n" + f.getContent() + "\n</file>")
-                    .collect(Collectors.toList());
-
-            String rawResponse = aiClientService.callReview(username, context.aiType(), context.modelName(), systemPrompt, fileMessages);
-
-            int[] usage = reviewResponseService.extractUsage(rawResponse, context.aiType());
-            int inputTokens = usage[0];
-            int outputTokens = usage[1];
-
-            if (inputTokens == 0) {
-                inputTokens = estimateInputTokens(systemPrompt, files);
-            }
-
-            BigDecimal cost = PriceConstants.calculateCost(context.aiType(), context.modelName(), inputTokens, outputTokens);
-
-            com.review.reviewservice.dto.bitbucket.ReviewResult reviewResult = reviewResponseService.process(rawResponse, context.aiType(), cost, inputTokens, outputTokens, files);
-
-            String analysisContent = reviewResult.getGeneralFeedback();
-            int rate = extractRateFromContent(analysisContent);
-
-            Feedback feedback = feedbackRepository.findById(context.feedbackId())
-                    .orElseThrow(() -> new RuntimeException("Feedback not found: " + context.feedbackId()));
-
-            feedback.setComment(analysisContent);
-            feedback.setRate(rate);
-            feedback.setCost(cost);
-            feedback.setStatus(FeedbackStatus.COMPLETED);
-            feedbackRepository.save(feedback);
-
-            log.info("Project analysis completed for {} - Score: {}, Cost: ${}", context.repoFullName(), rate, cost);
-
-            return feedbackMapper.toDto(feedback);
-
-        } catch (Exception e) {
-            log.error("Project analysis failed for {}: {}", context.repoFullName(), e.getMessage(), e);
-            updateFeedbackAsFailed(context.feedbackId(), "Analysis failed: " + e.getMessage());
-            throw new RuntimeException("Project analysis failed", e);
-        }
-    }
 
     private String getProjectAnalysisPrompt() {
         return promptService.getPromptTemplate(

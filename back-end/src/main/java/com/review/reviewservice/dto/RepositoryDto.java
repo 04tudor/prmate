@@ -1,7 +1,7 @@
 package com.review.reviewservice.dto;
 
 
-import com.review.reviewservice.model.entity.AiModel;
+import com.review.reviewservice.dto.ai.AiModelDto;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -12,9 +12,11 @@ public record RepositoryDto(
         String name,
         String permission,
         Long userId,
-        AiModel aiModel,
+        AiModelDto aiModelDto,
         List<String> reviewAspects,
         boolean reviewEnabled,
+        boolean pushReviewEnabled,
+        boolean prReviewEnabled,
         LocalDateTime lastSyncedAt,
         LocalDateTime lastConfigUpdatedAt
 ) {

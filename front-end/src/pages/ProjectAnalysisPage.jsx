@@ -6,6 +6,7 @@ import { Spinner } from 'react-bootstrap';
 import { getUserInfo } from '../api/user';
 import { getMyRepositories, getRepositoryByFullName, analyzeProject, getRepositoryBranches, auditProject } from '../api/repository';
 import { useFeedbacks } from '../hooks/UseFeedbacks';
+import { getAllAiModels } from '../api/chat';
 import { FeedbackCard } from '../components/FeedbackCard';
 import { FeedbackFilters } from '../components/FeedbackFilters';
 import { Pagination, PaginationSimple } from '../components/Pagination';
@@ -30,6 +31,8 @@ export default function ProjectAnalysisPage() {
     const [isAuditing, setIsAuditing] = useState(false);
     const [popup, setPopup] = useState({ visible: false, stage: null, prId: null });
     const [collapsedFeedbacks, setCollapsedFeedbacks] = useState({});
+    const [allModels, setAllModels] = useState([]);
+    const [selectedModel, setSelectedModel] = useState(null);
 
     const { theme, setTheme } = useTheme();
     const navigate = useNavigate();
@@ -92,6 +95,26 @@ export default function ProjectAnalysisPage() {
         setCollapsedFeedbacks(newCollapsed);
     }, [projectFeedbacks]);
 
+
+    useEffect(() => {
+        async function loadModels() {
+            try {
+                const models = await getAllAiModels();
+                setAllModels(models);
+            } catch (e) {
+                console.error('Error loading AI models:', e);
+                setError('Failed to load AI models: ' + e.message);
+            }
+        }
+        loadModels();
+    }, []);
+
+    useEffect(() => {
+        if (allModels.length > 0 && selectedRepo) {
+            setSelectedModel(selectedRepo.aiModelDto || allModels[0]);
+        }
+    }, [allModels, selectedRepo]);
+
     useEffect(() => {
         if (didFetchRef.current) return;
         didFetchRef.current = true;
@@ -141,6 +164,8 @@ export default function ProjectAnalysisPage() {
             const config = await getRepositoryByFullName(repoFullName);
             setSelectedRepo(config);
 
+            setSelectedModel(config.aiModelDto || (allModels.length > 0 ? allModels[0] : null));
+
             const branchList = await getRepositoryBranches(config.id);
             setBranches(branchList);
 
@@ -178,11 +203,17 @@ export default function ProjectAnalysisPage() {
             return;
         }
 
+        if (!selectedModel || !selectedModel.ai || !selectedModel.model) {
+            setError('No AI model selected.');
+            setTimeout(() => setError(null), 3000);
+            return;
+        }
+
         setIsAnalyzing(true);
         setError(null);
 
         try {
-            await analyzeProject(selectedRepo.id, selectedBranch);
+            await analyzeProject(selectedRepo.id, selectedBranch, selectedModel.ai, selectedModel.model);
             setSuccessMessage(`Project analysis started for branch "${selectedBranch}"!`);
             setTimeout(() => setSuccessMessage(null), 5000);
         } catch (e) {
@@ -206,11 +237,17 @@ export default function ProjectAnalysisPage() {
             return;
         }
 
+        if (!selectedModel || !selectedModel.ai || !selectedModel.model) {
+            setError('No AI model selected.');
+            setTimeout(() => setError(null), 3000);
+            return;
+        }
+
         setIsAuditing(true);
         setError(null);
 
         try {
-            await auditProject(selectedRepo.id, selectedBranch);
+            await auditProject(selectedRepo.id, selectedBranch, selectedModel.ai, selectedModel.model);
             setSuccessMessage(`Project audit started for branch "${selectedBranch}"!`);
             setTimeout(() => setSuccessMessage(null), 5000);
         } catch (e) {
@@ -502,14 +539,32 @@ export default function ProjectAnalysisPage() {
                                     )}
                                 </div>
                             )}
+                                {/* AI Model Selection */}
+                                {selectedRepo && allModels.length > 0 && (
+                                    <div className="mb-5">
+                                        <label className="block text-sm font-semibold mb-2">AI Model</label>
+                                        <select
+                                            value={selectedModel ? String(selectedModel.id) : ''}
+                                            onChange={(e) => {
+                                                const model = allModels.find(m => String(m.id) === e.target.value);
+                                                setSelectedModel(model);
+                                            }}
+                                            className={`w-full px-4 py-2.5 rounded-lg border ${
+                                                theme === 'light'
+                                                    ? 'bg-white border-gray-300 text-black'
+                                                    : 'bg-gray-800 border-gray-600 text-white'
+                                            } focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm`}
+                                        >
+                                            {allModels.map((m) => (
+                                                <option key={m.id} value={String(m.id)}>
+                                                    {m.ai}/{m.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
 
-                                {/* Selected Info */}
-                                {selectedRepo && selectedBranch && (
-                                    <p className={`text-xs mb-5 ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'}`}>
-                                        <span className="font-mono">{selectedBranch}</span>
-                                        {selectedRepo.aiModel && <> · {selectedRepo.aiModel.ai}/{selectedRepo.aiModel.model}</>}
-                                    </p>
                                 )}
+
 
                                 {/* Action Buttons */}
                                 {selectedRepo && (
@@ -545,39 +600,6 @@ export default function ProjectAnalysisPage() {
                                                 <><FaClipboardCheck /> Audit Project</>
                                             )}
                                         </button>
-                                    </div>
-                                )}
-
-                                {/* Configuration Links */}
-                                {selectedRepo && (
-                                    <div className={`mt-5 pt-4 border-t ${
-                                        theme === 'light' ? 'border-gray-200' : 'border-gray-700'
-                                    }`}>
-                                        <p className={`text-xs ${
-                                            theme === 'light' ? 'text-gray-600' : 'text-gray-400'
-                                        } mb-2`}>Configure:</p>
-                                        <div className="flex flex-col gap-2">
-                                            <Link
-                                                to="/admin/prompt"
-                                                className={`text-xs font-semibold transition-colors duration-200 underline underline-offset-4 ${
-                                                    theme === 'light'
-                                                        ? 'text-green-600 hover:text-green-500'
-                                                        : 'text-green-400 hover:text-green-300'
-                                                }`}
-                                            >
-                                                Edit Prompts
-                                            </Link>
-                                            <Link
-                                                to="/settings"
-                                                className={`text-xs font-semibold transition-colors duration-200 underline underline-offset-4 ${
-                                                    theme === 'light'
-                                                        ? 'text-green-600 hover:text-green-500'
-                                                        : 'text-green-400 hover:text-green-300'
-                                                }`}
-                                            >
-                                                Edit AI Models
-                                            </Link>
-                                        </div>
                                     </div>
                                 )}
 

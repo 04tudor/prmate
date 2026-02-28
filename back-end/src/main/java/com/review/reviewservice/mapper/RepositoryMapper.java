@@ -3,6 +3,8 @@ package com.review.reviewservice.mapper;
 import com.review.reviewservice.dto.RepositoryConfigDto;
 import com.review.reviewservice.dto.RepositoryDto;
 import com.review.reviewservice.dto.RepositoryDetailsDto;
+import com.review.reviewservice.dto.ai.AiModelDto;
+import com.review.reviewservice.model.entity.AiModel;
 import com.review.reviewservice.model.entity.RepositoryEntity;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -16,8 +18,20 @@ import org.mapstruct.NullValuePropertyMappingStrategy;
 )
 public interface RepositoryMapper {
 
+    default AiModelDto toAiModelDto(AiModel aiModel) {
+        if (aiModel == null) {
+            return null;
+        }
+        return new AiModelDto(
+                aiModel.getId(),
+                aiModel.getAi(),
+                aiModel.getModel(),
+                aiModel.getLabel()
+        );
+    }
 
     @Mapping(target = "userId", source = "user.id")
+    @Mapping(target = "aiModelDto", source = "aiModel")
     RepositoryDto toDto(RepositoryEntity entity);
 
 

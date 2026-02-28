@@ -159,8 +159,6 @@ public class AiClientService {
     private ObjectNode buildReviewBody(String aiName, String model, String systemPrompt, List<String> fileContents) {
         ObjectNode body = objectMapper.createObjectNode();
 
-
-
         if (isGemini(aiName)) {
             ArrayNode contents = objectMapper.createArrayNode();
             contents.add(createGeminiUserMessage(systemPrompt));
@@ -209,12 +207,16 @@ public class AiClientService {
     }
 
     private void addGeminiHistory(ArrayNode contents, List<MessageDto> history) {
+        String lastRole = "user"; // system prompt was already added as "user"
         for (MessageDto msg : history) {
             if (msg.content() == null || msg.role() == null) continue;
+            String geminiRole = msg.role().equalsIgnoreCase("assistant") ? "model" : "user";
+            if (geminiRole.equals(lastRole)) continue; // skip consecutive same-role messages
             contents.add(objectMapper.createObjectNode()
-                    .put("role", msg.role())
+                    .put("role", geminiRole)
                     .set("parts", objectMapper.createArrayNode()
                             .add(objectMapper.createObjectNode().put("text", msg.content()))));
+            lastRole = geminiRole;
         }
     }
 
@@ -242,6 +244,7 @@ public class AiClientService {
                 lower.startsWith("gpt-5") || lower.contains("thinking") || lower.contains("pro") ||
                 lower.contains("reasoning");
     }
+
     private String extractContentFromResponse(String rawJson, String aiName) {
         if (rawJson == null || rawJson.trim().isEmpty()) {
             return "";
@@ -272,7 +275,6 @@ public class AiClientService {
                 }
                 return "";
             }
-
             else {
                 JsonNode choices = root.path("choices");
                 if (choices.isArray() && !choices.isEmpty()) {
@@ -289,5 +291,6 @@ public class AiClientService {
             return "Error extracting response content from " + aiName;
         }
     }
+
     private record ProviderConfig(String apiUrl, String apiKey) {}
 }

@@ -65,3 +65,42 @@ export async function deleteApiKey(provider) {
     throw new Error(`Failed to delete API key: ${res.status} ${errorText}`);
   }
 }
+export async function getAllAiModels() {
+  const res = await fetch(`${BASE_URL}/ai/models`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' }
+  });
+  if (!res.ok) {
+    const errorText = await res.text();
+    throw new Error(`Failed to fetch AI models: ${res.status} ${errorText}`);
+  }
+  const data = await res.json();
+  return data.aiModels || [];
+}
+
+export async function addAiModel(ai, model, label) {
+  const res = await fetch(`${BASE_URL}/ai/models`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: null, ai, model, label })
+  });
+  if (!res.ok) {
+    const errorText = await res.text();
+    throw new Error(`Failed to add AI model: ${res.status} ${errorText}`);
+  }
+  return await res.json();
+}
+
+export async function deleteAiModel(id) {
+  const res = await fetch(`${BASE_URL}/ai/models/${id}`, {
+    method: 'DELETE',
+    credentials: 'include'
+  });
+  if (!res.ok) {
+    const errorText = await res.text();
+    throw new Error(`Failed to delete AI model: ${res.status} ${errorText}`);
+  }
+
+}

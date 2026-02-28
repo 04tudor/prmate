@@ -16,7 +16,7 @@ export class RepositoryDto {
         this.name = data.name || '';
         this.permission = data.permission || '';
         this.userId = data.userId || null;
-        this.aiModel = data.aiModel ? new AiModel(data.aiModel) : null;
+        this.aiModelDto = data.aiModelDto ? new AiModel(data.aiModelDto) : null;
         this.reviewAspects = data.reviewAspects || [];
         this.reviewEnabled = data.reviewEnabled || false;
         this.lastSyncedAt = data.lastSyncedAt ? new Date(data.lastSyncedAt) : null;
@@ -36,12 +36,12 @@ export class RepositoryDto {
 
 
     hasAiModel() {
-        return this.aiModel !== null;
+        return this.aiModelDto !== null;
     }
 
 
     getAiModelLabel() {
-        return this.aiModel?.label || 'No AI model';
+        return this.aiModelDto?.label || 'No AI model';
     }
 
 

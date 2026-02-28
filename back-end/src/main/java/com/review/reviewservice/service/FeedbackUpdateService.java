@@ -43,17 +43,29 @@ public class FeedbackUpdateService {
         feedbackRepository.save(feedback);
         log.warn("Feedback {} FAILED: {}", feedbackId, errorMessage);
     }
-
     @Transactional
     public RepoAnalysisContext prepareAuditContext(Long repoId, String username) {
+        return prepareAuditContext(repoId, username, null, null);
+    }
+
+    @Transactional
+    public RepoAnalysisContext prepareAuditContext(Long repoId, String username, String overrideAi, String overrideModel) {
         RepositoryEntity repository = repositoryService.getRepositoryEntityById(repoId, username);
         String repoFullName = repository.getFullName();
+
         String aiType = StringConstants.DEFAULT_REPOSITORY_AI_NAME;
         String modelName = StringConstants.DEFAULT_REPOSITORY_AI_MODEL;
 
         if (repository.getAiModel() != null) {
             aiType = repository.getAiModel().getAi();
             modelName = repository.getAiModel().getModel();
+        }
+
+        if (overrideAi != null && !overrideAi.isBlank()) {
+            aiType = overrideAi;
+        }
+        if (overrideModel != null && !overrideModel.isBlank()) {
+            modelName = overrideModel;
         }
 
         Feedback feedback = new Feedback();
@@ -69,4 +81,5 @@ public class FeedbackUpdateService {
 
         return new RepoAnalysisContext(repoId, repoFullName, aiType, modelName, feedback.getId());
     }
+
 }
