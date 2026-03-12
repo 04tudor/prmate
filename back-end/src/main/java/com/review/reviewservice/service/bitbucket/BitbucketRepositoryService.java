@@ -75,7 +75,6 @@ public class BitbucketRepositoryService {
             String url = String.format("%s/repositories/%s/refs/branches?pagelen=100",
                     apiClient.getApiUrl(), repoFullName);
 
-            log.info("Fetching branches from repository {}", repoFullName);
 
             while (url != null) {
                 ResponseEntity<String> response = apiClient.exchange(

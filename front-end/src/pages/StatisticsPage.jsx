@@ -33,7 +33,6 @@ export default function StatisticsPage() {
     const [costStats, setCostStats] = useState(null);
 
     const [filterOpen, setFilterOpen] = useState(false);
-    const [usernameInput, setUsernameInput] = useState('');
     const [searchedUsername, setSearchedUsername] = useState('');
     const [initialLoadDone, setInitialLoadDone] = useState(false);
     const [repositories, setRepositories] = useState([]);
@@ -83,7 +82,6 @@ export default function StatisticsPage() {
 
     useEffect(() => {
         if (user && !initialLoadDone) {
-            setUsernameInput(user.username);
             setSearchedUsername(user.username);
             setInitialLoadDone(true);
             setLoading(false);
@@ -118,11 +116,6 @@ export default function StatisticsPage() {
         }
     };
 
-    const handleSearch = async () => {
-        if (!usernameInput.trim()) return;
-        setSearchedUsername(usernameInput.trim());
-        await loadStatsForUser(usernameInput.trim());
-    };
 
     const fetchCostStats = async (username, currentFilters) => {
         setCostLoading(true);
@@ -224,48 +217,25 @@ export default function StatisticsPage() {
                         </div>
                     )}
 
-                    <div className={`${cardClass} p-6 mb-6`}>
-                        <div className="flex items-center gap-2 mb-4">
-                            <Search className={accentColor} size={20} />
-                            <span className="font-bold uppercase tracking-wider"> Search by reviewer username
+                    <div className={`${cardClass} p-4 mb-6`}>
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <div className="flex items-center gap-2">
+                                <Search className={accentColor} size={18} />
+                                <span className="font-bold text-sm uppercase tracking-wide">Reviewer: <span className={theme === 'light' ? 'text-blue-600' : 'text-purple-400'}>{searchedUsername}</span></span>
+                            </div>
 
-</span>
-                            {activeFiltersCount > 0 && (
-                                <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${theme === 'light' ? 'bg-blue-100 text-blue-700' : 'bg-purple-900/50 text-purple-300'}`}>
-                                    {activeFiltersCount} filters active
-                                </span>
-                            )}
-                        </div>
-
-                        <div className="flex gap-3 flex-wrap mb-4">
-                            <input
-                                type="text"
-                                value={usernameInput}
-                                onChange={(e) => setUsernameInput(e.target.value)}
-                                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                                placeholder="Enter username..."
-                                className={`flex-1 min-w-0 px-4 py-2.5 rounded-lg border focus:outline-none focus:ring-2 ${
-                                    theme === 'light'
-                                        ? 'bg-white border-gray-300 text-black focus:ring-blue-500'
-                                        : 'bg-gray-800 border-gray-600 text-white focus:ring-purple-500'
-                                }`}
-                            />
-                            <button onClick={handleSearch} className={btnPrimary}>
-                                <Search size={18} />
-                                <span>Search</span>
-                            </button>
                             <button
                                 onClick={() => setFilterOpen(!filterOpen)}
-                                className={`px-4 py-2.5 rounded-lg border flex items-center gap-2 font-semibold transition-all ${
+                                className={`px-3 py-1.5 rounded-lg border flex items-center gap-1.5 text-sm font-semibold transition-all ${
                                     filterOpen
                                         ? theme === 'light' ? 'bg-blue-600 text-white border-blue-600' : 'bg-purple-600 text-white border-purple-600'
                                         : theme === 'light' ? 'border-gray-300 text-gray-700 hover:bg-gray-100' : 'border-gray-600 text-gray-300 hover:bg-gray-800'
                                 }`}
                             >
-                                <Filter size={18} />
+                                <Filter size={16} />
                                 <span>{filterOpen ? 'Hide' : 'Filters'}</span>
-                                {activeFiltersCount > 0 && !filterOpen && (
-                                    <span className={`w-5 h-5 rounded-full text-xs flex items-center justify-center font-bold ${theme === 'light' ? 'bg-blue-600 text-white' : 'bg-purple-600 text-white'}`}>
+                                {activeFiltersCount > 0 && (
+                                    <span className={`w-4 h-4 rounded-full text-xs flex items-center justify-center font-bold ${theme === 'light' ? 'bg-blue-600 text-white' : 'bg-purple-600 text-white'}`}>
                                         {activeFiltersCount}
                                     </span>
                                 )}
@@ -273,30 +243,30 @@ export default function StatisticsPage() {
                         </div>
 
                         {activeFiltersCount > 0 && !filterOpen && (
-                            <div className="flex flex-wrap gap-2 mb-2">
-                                {filters.startDate && <span className={tagClass}>From: {filters.startDate}</span>}
-                                {filters.endDate && <span className={tagClass}>To: {filters.endDate}</span>}
-                                {filters.model && <span className={tagClass}>Model: {filters.model}</span>}
-                                {filters.status && <span className={tagClass}>Status: {filters.status}</span>}
-                                {filters.feedbackType && <span className={tagClass}>Type: {filters.feedbackType}</span>}
-                                {filters.repoFullName && <span className={tagClass}>Repo: {filters.repoFullName}</span>}
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                                {filters.startDate && <span className={`${tagClass} text-xs`}>From: {filters.startDate}</span>}
+                                {filters.endDate && <span className={`${tagClass} text-xs`}>To: {filters.endDate}</span>}
+                                {filters.model && <span className={`${tagClass} text-xs`}>Model: {filters.model}</span>}
+                                {filters.status && <span className={`${tagClass} text-xs`}>Status: {filters.status}</span>}
+                                {filters.feedbackType && <span className={`${tagClass} text-xs`}>Type: {filters.feedbackType}</span>}
+                                {filters.repoFullName && <span className={`${tagClass} text-xs`}>Repo: {filters.repoFullName}</span>}
                             </div>
                         )}
 
                         {filterOpen && (
-                            <div className={`border-t pt-4 mt-2 ${theme === 'light' ? 'border-gray-200' : 'border-gray-700'}`}>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
+                            <div className={`border-t pt-3 mt-3 ${theme === 'light' ? 'border-gray-200' : 'border-gray-700'}`}>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-3">
                                     <div>
-                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Start Date</label>
-                                        <input type="date" name="startDate" value={filters.startDate} onChange={handleFilterChange} className={inputClass} />
+                                        <label className={`block text-xs mb-1 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Start Date</label>
+                                        <input type="date" name="startDate" value={filters.startDate} onChange={handleFilterChange} className={`${inputClass} py-1.5 text-sm`} />
                                     </div>
                                     <div>
-                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>End Date</label>
-                                        <input type="date" name="endDate" value={filters.endDate} onChange={handleFilterChange} className={inputClass} />
+                                        <label className={`block text-xs mb-1 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>End Date</label>
+                                        <input type="date" name="endDate" value={filters.endDate} onChange={handleFilterChange} className={`${inputClass} py-1.5 text-sm`} />
                                     </div>
                                     <div>
-                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Model</label>
-                                        <select name="model" value={filters.model} onChange={handleFilterChange} className={inputClass}>
+                                        <label className={`block text-xs mb-1 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Model</label>
+                                        <select name="model" value={filters.model} onChange={handleFilterChange} className={`${inputClass} py-1.5 text-sm`}>
                                             <option value="">All Models</option>
                                             {['ChatGPT', 'Anthropic', 'Gemini'].map(ai => (
                                                 <optgroup key={ai} label={ai}>
@@ -308,22 +278,22 @@ export default function StatisticsPage() {
                                         </select>
                                     </div>
                                     <div>
-                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Status</label>
-                                        <select name="status" value={filters.status} onChange={handleFilterChange} className={inputClass}>
+                                        <label className={`block text-xs mb-1 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Status</label>
+                                        <select name="status" value={filters.status} onChange={handleFilterChange} className={`${inputClass} py-1.5 text-sm`}>
                                             <option value="">All Statuses</option>
                                             {statuses.map(s => <option key={s} value={s}>{s}</option>)}
                                         </select>
                                     </div>
                                     <div>
-                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Feedback Type</label>
-                                        <select name="feedbackType" value={filters.feedbackType} onChange={handleFilterChange} className={inputClass}>
+                                        <label className={`block text-xs mb-1 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Feedback Type</label>
+                                        <select name="feedbackType" value={filters.feedbackType} onChange={handleFilterChange} className={`${inputClass} py-1.5 text-sm`}>
                                             <option value="">All Types</option>
                                             {feedback_types.map(t => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
                                         </select>
                                     </div>
                                     <div>
-                                        <label className={`block text-sm mb-2 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Repository</label>
-                                        <select name="repoFullName" value={filters.repoFullName} onChange={handleFilterChange} className={inputClass}>
+                                        <label className={`block text-xs mb-1 font-semibold ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Repository</label>
+                                        <select name="repoFullName" value={filters.repoFullName} onChange={handleFilterChange} className={`${inputClass} py-1.5 text-sm`}>
                                             <option value="">All Repositories</option>
                                             {repositories.map(repoName => (
                                                 <option key={repoName} value={repoName}>{repoName}</option>
@@ -331,20 +301,20 @@ export default function StatisticsPage() {
                                         </select>
                                     </div>
                                 </div>
-                                <div className="flex gap-3">
-                                    <button onClick={handleApplyFilters} className={btnPrimary}>
-                                        <Search size={18} />
-                                        <span>Apply Filters</span>
+                                <div className="flex gap-2">
+                                    <button onClick={handleApplyFilters} className={`px-4 py-1.5 rounded-lg flex items-center space-x-1.5 font-semibold text-sm shadow-lg transition-all ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'}`}>
+                                        <Search size={16} />
+                                        <span>Apply</span>
                                     </button>
                                     <button
                                         onClick={handleClearFilters}
-                                        className={`px-6 py-2.5 rounded-lg border flex items-center space-x-2 font-semibold transition-all ${
+                                        className={`px-4 py-1.5 rounded-lg border flex items-center space-x-1.5 font-semibold text-sm transition-all ${
                                             theme === 'light'
                                                 ? 'border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white'
                                                 : 'border-purple-600 text-purple-400 hover:bg-purple-600 hover:text-white'
                                         }`}
                                     >
-                                        <X size={18} />
+                                        <X size={16} />
                                         <span>Clear</span>
                                     </button>
                                 </div>

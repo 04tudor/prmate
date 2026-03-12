@@ -30,6 +30,9 @@ public class Feedback {
     @Column(name = "commit_hash", length = 40, nullable = true)
     private String commitHash;
 
+    @Column(name = "branch", length = 255, nullable = true)
+    private String branch;
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String comment;
 

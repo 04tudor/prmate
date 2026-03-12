@@ -5,6 +5,7 @@ import { FaCheckCircle, FaSearch, FaCodeBranch, FaChartLine, FaClipboardCheck } 
 import { Spinner } from 'react-bootstrap';
 import { getUserInfo } from '../api/user';
 import { getMyRepositories, getRepositoryByFullName, analyzeProject, getRepositoryBranches, auditProject } from '../api/repository';
+import { retryFailedFeedback } from '../api/feedback';
 import { useFeedbacks } from '../hooks/UseFeedbacks';
 import { getAllAiModels } from '../api/chat';
 import { FeedbackCard } from '../components/FeedbackCard';
@@ -31,6 +32,8 @@ export default function ProjectAnalysisPage() {
     const [isAuditing, setIsAuditing] = useState(false);
     const [popup, setPopup] = useState({ visible: false, stage: null, prId: null });
     const [collapsedFeedbacks, setCollapsedFeedbacks] = useState({});
+    const [retryingFeedbacks, setRetryingFeedbacks] = useState(new Set());
+    const [confirmModal, setConfirmModal] = useState({ visible: false, type: null });
     const [allModels, setAllModels] = useState([]);
     const [selectedModel, setSelectedModel] = useState(null);
 
@@ -265,6 +268,32 @@ export default function ProjectAnalysisPage() {
         }));
     };
 
+    const handleAnalyzeClick = () => setConfirmModal({ visible: true, type: 'analyze' });
+    const handleAuditClick = () => setConfirmModal({ visible: true, type: 'audit' });
+
+    const handleConfirm = async () => {
+        setConfirmModal({ visible: false, type: null });
+        if (confirmModal.type === 'analyze') {
+            await handleAnalyzeProject();
+        } else {
+            await handleAuditProject();
+        }
+    };
+
+    const handleRetryFeedback = async (feedbackId) => {
+        try {
+            setRetryingFeedbacks(prev => new Set([...prev, feedbackId]));
+            await retryFailedFeedback(feedbackId);
+            setPopup({ visible: true, stage: 'Retry started - processing...', prId: null });
+            setTimeout(() => setPopup({ visible: false, stage: null, prId: null }), 3000);
+        } catch (err) {
+            console.error('Failed to retry feedback:', err);
+            setError(err.message || 'Failed to retry feedback');
+            setRetryingFeedbacks(prev => { const s = new Set(prev); s.delete(feedbackId); return s; });
+            setPopup({ visible: true, stage: `Retry failed: ${err.message}`, prId: null });
+            setTimeout(() => { setPopup({ visible: false, stage: null, prId: null }); setError(null); }, 3000);
+        }
+    };
 
     useEffect(() => {
         const savedTheme = localStorage.getItem('theme');
@@ -309,6 +338,9 @@ export default function ProjectAnalysisPage() {
                         setPopup({ visible: true, stage: body.stage, prId: null });
                     } else if (body.status === 'Done') {
                         await refresh();
+                        if (body.feedbackId) {
+                            setRetryingFeedbacks(prev => { const s = new Set(prev); s.delete(body.feedbackId); return s; });
+                        }
                         setPopup({ visible: true, stage: 'Done', prId: body.prId || null });
 
                         setTimeout(() => {
@@ -570,7 +602,7 @@ export default function ProjectAnalysisPage() {
                                 {selectedRepo && (
                                     <div className="space-y-3">
                                         <button
-                                            onClick={handleAnalyzeProject}
+                                            onClick={handleAnalyzeClick}
                                             disabled={isAnalyzing || !selectedRepo || !selectedBranch}
                                             className={`w-full px-4 py-3 rounded-lg font-bold text-sm transition flex items-center gap-2 shadow-lg hover:shadow-xl justify-center ${
                                                 theme === 'light'
@@ -586,7 +618,7 @@ export default function ProjectAnalysisPage() {
                                         </button>
 
                                         <button
-                                            onClick={handleAuditProject}
+                                            onClick={handleAuditClick}
                                             disabled={isAuditing || !selectedRepo || !selectedBranch}
                                             className={`w-full px-4 py-3 rounded-lg font-bold text-sm transition flex items-center gap-2 shadow-lg hover:shadow-xl justify-center ${
                                                 theme === 'light'
@@ -672,9 +704,9 @@ export default function ProjectAnalysisPage() {
                                                             theme={theme}
                                                             isCollapsed={collapsedFeedbacks[fb.id] ?? true}
                                                             onToggleCollapse={toggleCollapse}
-                                                            isRetrying={false}
-                                                            onRetry={() => {}}
-                                                            hideRetry={true}
+                                                            isRetrying={retryingFeedbacks.has(fb.id)}
+                                                            onRetry={handleRetryFeedback}
+                                                            hideRetry={false}
                                                         />
                                                     ))}
                                                 </div>
@@ -702,6 +734,75 @@ export default function ProjectAnalysisPage() {
 
                 <Footer theme={theme} user={user} />
 
+                {/* Confirmation Modal */}
+                {confirmModal.visible && (
+                    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                        <div className={`relative rounded-2xl border shadow-2xl p-6 w-full max-w-md mx-4 ${
+                            theme === 'light' ? 'bg-white border-black/10 text-black' : 'bg-gray-900 border-white/10 text-white'
+                        }`}>
+                            <div className="flex justify-center mb-4">
+                                <div className={`p-3 rounded-full ${
+                                    theme === 'light' ? 'bg-amber-100' : 'bg-amber-900/30'
+                                }`}>
+                                    <svg className="w-8 h-8 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                                              d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                                    </svg>
+                                </div>
+                            </div>
+
+                            <h3 className="text-xl font-bold text-center mb-2">
+                                {confirmModal.type === 'analyze' ? 'Start Project Analysis?' : 'Start Project Audit?'}
+                            </h3>
+
+                            <div className={`rounded-lg p-4 mb-4 ${
+                                theme === 'light' ? 'bg-amber-50 border border-amber-200' : 'bg-amber-900/20 border border-amber-700/40'
+                            }`}>
+                                <p className="text-sm text-amber-600 dark:text-amber-400 font-medium mb-2">
+                                     This operation can be expensive
+                                </p>
+                                <p className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-300'}`}>
+                                    {confirmModal.type === 'analyze'
+                                        ? 'Project analysis reads all files in your repository and sends them to the AI model. Depending on the repository size, this can consume a significant number of tokens and may incur higher costs.'
+                                        : 'Project audit collects your full project structure, dependencies, and configuration files. For large projects, this operation may be costly in terms of API token usage.'
+                                    }
+                                </p>
+                                <p className={`text-sm mt-2 font-medium ${theme === 'light' ? 'text-gray-700' : 'text-gray-200'}`}>
+                                    Repository: <span className={theme === 'light' ? 'text-blue-600' : 'text-purple-400'}>{selectedRepo?.fullName}</span>
+                                </p>
+                                <p className={`text-sm font-medium ${theme === 'light' ? 'text-gray-700' : 'text-gray-200'}`}>
+                                    Branch: <span className={theme === 'light' ? 'text-blue-600' : 'text-purple-400'}>{selectedBranch}</span>
+                                </p>
+                                <p className={`text-sm font-medium ${theme === 'light' ? 'text-gray-700' : 'text-gray-200'}`}>
+                                    Model: <span className={theme === 'light' ? 'text-blue-600' : 'text-purple-400'}>{selectedModel?.ai}/{selectedModel?.model}</span>
+                                </p>
+                            </div>
+
+                            <div className="flex gap-3">
+                                <button
+                                    onClick={() => setConfirmModal({ visible: false, type: null })}
+                                    className={`flex-1 px-4 py-2.5 rounded-lg font-semibold text-sm border transition ${
+                                        theme === 'light'
+                                            ? 'border-gray-300 text-gray-700 hover:bg-gray-100'
+                                            : 'border-gray-600 text-gray-300 hover:bg-gray-800'
+                                    }`}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={handleConfirm}
+                                    className={`flex-1 px-4 py-2.5 rounded-lg font-semibold text-sm text-white transition ${
+                                        confirmModal.type === 'analyze'
+                                            ? 'bg-blue-600 hover:bg-blue-700'
+                                            : 'bg-emerald-600 hover:bg-emerald-700'
+                                    }`}
+                                >
+                                    {confirmModal.type === 'analyze' ? 'Yes, Analyze' : 'Yes, Audit'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </AppLayout>
         </div>
     );

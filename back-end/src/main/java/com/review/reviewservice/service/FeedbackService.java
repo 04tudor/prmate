@@ -143,9 +143,21 @@ public class FeedbackService {
         return metadata;
     }
 
-    public List<FeedbackDto> getByRepositoryAndPrAuthor(String repoFullName, String prAuthorUsername) {
-        return feedbackRepository.findByRepoFullNameAndPrAuthorUsername(repoFullName, prAuthorUsername)
-                .stream()
+    public List<FeedbackDto> getByRepositoryAndPrAuthor(String repoFullName, String currentUsername) {
+        User currentUser = userRepository.findByUsername(currentUsername)
+                .orElseThrow(() -> new IllegalArgumentException(StringConstants.USER_NOT_FOUND + currentUsername));
+
+        List<Feedback> feedbacks = feedbackRepository.findByRepoFullNameAndPrAuthorUsername(repoFullName, currentUsername);
+
+        if (!feedbacks.isEmpty()) {
+            Feedback sampleFeedback = feedbacks.get(0);
+            if (sampleFeedback.getRepository() != null &&
+                !sampleFeedback.getRepository().getUser().equals(currentUser)) {
+                throw new IllegalArgumentException("Not authorized to view feedbacks for this repository");
+            }
+        }
+
+        return feedbacks.stream()
                 .map(feedbackMapper::toDto)
                 .collect(Collectors.toList());
     }

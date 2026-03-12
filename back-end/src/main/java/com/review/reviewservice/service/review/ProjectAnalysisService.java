@@ -45,10 +45,25 @@ public class ProjectAnalysisService {
      */
     @Transactional
     public void analyzeProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel) {
-        RepoAnalysisContext context = prepareAnalysisContext(repoId, username, overrideAi, overrideModel);
+        analyzeProjectAsync(repoId, branch, username, overrideAi, overrideModel, null);
+    }
+
+    @Transactional
+    public void analyzeProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel, Long existingFeedbackId) {
+        RepoAnalysisContext context = prepareAnalysisContext(repoId, username, overrideAi, overrideModel, existingFeedbackId);
+
+        String branchToUse = branch;
+        if (existingFeedbackId != null && branchToUse == null) {
+            Feedback feedback = feedbackRepository.findById(existingFeedbackId).orElse(null);
+            if (feedback != null && feedback.getBranch() != null) {
+                branchToUse = feedback.getBranch();
+            }
+        }
+
+        String finalBranchToUse = branchToUse;
         CompletableFuture.runAsync(() -> {
             try {
-                executeAnalysis(context, branch, username);
+                executeAnalysis(context, finalBranchToUse, username);
             } catch (Exception e) {
                 log.error("Async project analysis failed for repo {}: {}", repoId, e.getMessage(), e);
                 updateFeedbackAsFailed(context.feedbackId(), "Analysis failed: " + e.getMessage());
@@ -61,12 +76,11 @@ public class ProjectAnalysisService {
         });
     }
 
-    @Transactional
-    public void analyzeProjectAsync(Long repoId, String branch, String username) {
-        analyzeProjectAsync(repoId, branch, username, null, null);
+    private RepoAnalysisContext prepareAnalysisContext(Long repoId, String username, String overrideAi, String overrideModel) {
+        return prepareAnalysisContext(repoId, username, overrideAi, overrideModel, null);
     }
 
-    private RepoAnalysisContext prepareAnalysisContext(Long repoId, String username, String overrideAi, String overrideModel) {
+    private RepoAnalysisContext prepareAnalysisContext(Long repoId, String username, String overrideAi, String overrideModel, Long existingFeedbackId) {
         RepositoryEntity repository = repositoryService.getRepositoryEntityById(repoId, username);
         String repoFullName = repository.getFullName();
         String aiType = StringConstants.DEFAULT_REPOSITORY_AI_NAME;
@@ -77,21 +91,29 @@ public class ProjectAnalysisService {
             modelName = repository.getAiModel().getModel();
         }
 
-        if (overrideAi != null && !overrideAi.isBlank() &&
-                overrideModel != null && !overrideModel.isBlank()) {
+        if (overrideAi != null && !overrideAi.isBlank() && overrideModel != null && !overrideModel.isBlank()) {
             aiType = overrideAi;
             modelName = overrideModel;
         }
 
-        Feedback feedback = new Feedback();
-        feedback.setRepository(repository);
-        feedback.setRepoFullName(repoFullName);
-        feedback.setComment("Analysis in progress...");
-        feedback.setModel(aiType + "/" + modelName);
-        feedback.setReviewedByUsername(username);
-        feedback.setStatus(FeedbackStatus.PROCESSING);
-        feedback.setFeedbackType(FeedbackType.PROJECT_ANALYSIS);
-        feedback.setRate(0);
+        Feedback feedback;
+        if (existingFeedbackId != null) {
+            feedback = feedbackRepository.findById(existingFeedbackId)
+                    .orElseThrow(() -> new IllegalArgumentException("Feedback not found: " + existingFeedbackId));
+            feedback.setComment("Analysis in progress...");
+            feedback.setModel(aiType + "/" + modelName);
+            feedback.setStatus(FeedbackStatus.PROCESSING);
+        } else {
+            feedback = new Feedback();
+            feedback.setRepository(repository);
+            feedback.setRepoFullName(repoFullName);
+            feedback.setComment("Analysis in progress...");
+            feedback.setModel(aiType + "/" + modelName);
+            feedback.setReviewedByUsername(username);
+            feedback.setStatus(FeedbackStatus.PROCESSING);
+            feedback.setFeedbackType(FeedbackType.PROJECT_ANALYSIS);
+            feedback.setRate(0);
+        }
         feedback = feedbackRepository.save(feedback);
 
         sendWsUpdate(username, Map.of(
@@ -110,7 +132,9 @@ public class ProjectAnalysisService {
                     "feedbackId", context.feedbackId()
             ));
 
-            List<FileData> files = bitbucketService.getAllRepositoryFiles(context.repoFullName(), branch, username);
+            String targetBranch = (branch == null || branch.isBlank()) ? null : branch.trim();
+
+            List<FileData> files = bitbucketService.getAllRepositoryFiles(context.repoFullName(), targetBranch, username);
 
             if (files.isEmpty()) {
                 updateFeedbackAsFailed(context.feedbackId(), "No code files found in repository");
@@ -153,7 +177,7 @@ public class ProjectAnalysisService {
             String analysisContent = reviewResult.getGeneralFeedback();
             int rate = extractRateFromContent(analysisContent);
 
-            updateFeedbackAsCompleted(context.feedbackId(), analysisContent, rate, cost);
+            updateFeedbackAsCompleted(context.feedbackId(), analysisContent, rate, cost, targetBranch);
 
             sendWsUpdate(username, Map.of(
                     StringConstants.STAGE_KEY, "Analysis complete",
@@ -213,6 +237,10 @@ public class ProjectAnalysisService {
     }
 
     public void updateFeedbackAsCompleted(Long feedbackId, String comment, int rate, BigDecimal cost) {
+        updateFeedbackAsCompleted(feedbackId, comment, rate, cost, null);
+    }
+
+    public void updateFeedbackAsCompleted(Long feedbackId, String comment, int rate, BigDecimal cost, String branch) {
         Feedback feedback = feedbackRepository.findById(feedbackId)
                 .orElseThrow(() -> new IllegalArgumentException("Feedback not found: " + feedbackId));
 
@@ -220,6 +248,9 @@ public class ProjectAnalysisService {
         feedback.setRate(rate);
         feedback.setCost(cost);
         feedback.setStatus(FeedbackStatus.COMPLETED);
+        if (branch != null) {
+            feedback.setBranch(branch);
+        }
         feedbackRepository.save(feedback);
     }
 

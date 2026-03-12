@@ -66,7 +66,8 @@ public class FeedbackController {
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
         String username = authHelper.getCurrentUsername(oauthUser);
-        List<FeedbackDto> feedbacks = feedbackService.getByRepositoryAndPrAuthor(repoFullName, username);
+        List<FeedbackDto> feedbacks = feedbackService.getByRepositoryAndPrAuthor(
+                repoFullName, username);
         return ResponseEntity.ok(feedbacks);
     }
 

@@ -40,15 +40,25 @@ public class ProjectAuditService {
     /**
      * analysis of the project structure, architecture, and quality.
      */
-    public void auditProjectAsync(Long repoId, String branch, String username) {
-        auditProjectAsync(repoId, branch, username, null, null);
+    public void auditProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel) {
+        auditProjectAsync(repoId, branch, username, overrideAi, overrideModel, null);
     }
 
-    public void auditProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel) {
-        RepoAnalysisContext context = feedbackUpdateService.prepareAuditContext(repoId, username, overrideAi, overrideModel);
+    public void auditProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel, Long existingFeedbackId) {
+        RepoAnalysisContext context = feedbackUpdateService.prepareAuditContext(repoId, username, overrideAi, overrideModel, existingFeedbackId);
+
+        String branchToUse = branch;
+        if (existingFeedbackId != null && branchToUse == null) {
+            com.review.reviewservice.model.entity.Feedback feedback = feedbackRepository.findById(existingFeedbackId).orElse(null);
+            if (feedback != null && feedback.getBranch() != null) {
+                branchToUse = feedback.getBranch();
+            }
+        }
+
+        String finalBranchToUse = branchToUse;
         CompletableFuture.runAsync(() -> {
             try {
-                executeAudit(context, branch, username);
+                executeAudit(context, finalBranchToUse, username);
             } catch (Exception e) {
                 log.error("Async audit failed for repo {}: {}", repoId, e.getMessage(), e);
                 feedbackUpdateService.markFailed(context.feedbackId(), "Audit failed: " + e.getMessage());
@@ -157,7 +167,7 @@ public class ProjectAuditService {
             int totalTokens = inputTokens + outputTokens;
             String contentWithCost = appendCostInfo(auditResult, totalTokens, cost);
 
-            feedbackUpdateService.markCompleted(context.feedbackId(), contentWithCost, score, cost);
+            feedbackUpdateService.markCompleted(context.feedbackId(), contentWithCost, score, cost, targetBranch);
 
             sendWsUpdate(username, Map.of(
                     StringConstants.STAGE_KEY, "Audit complete",
