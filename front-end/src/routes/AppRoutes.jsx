@@ -6,9 +6,13 @@ import { LayoutProvider } from '../contexts/LayoutContext';
 
 const HomePage = lazy(() => import('../pages/HomePage'));
 const LoginPage = lazy(() => import('../pages/LoginPage'));
+const TermsPage = lazy(() => import('../pages/TermsPage'));
+const PrivacyPolicyPage = lazy(() => import('../pages/PrivacyPolicyPage'));
 const DashboardPage = lazy(() => import('../pages/DashboardPage'));
 const SettingsPage = lazy(() => import('../pages/SettingsPage'));
 const InstructionsPage = lazy(() => import('../pages/InstructionsPage'));
+const SupportPage = lazy(() => import('../pages/SupportPage'));
+const SuggestionsPage = lazy(() => import('../pages/SuggestionsPage'));
 const StatisticsPage = lazy(() => import('../pages/StatisticsPage'));
 const ProjectAnalysisPage = lazy(() => import('../pages/ProjectAnalysisPage'));
 const AuditLogs = lazy(() => import('../pages/AuditLogs'));
@@ -47,6 +51,8 @@ function AppRoutes() {
                 <Routes>
                     <Route path="/" element={<HomePage />} />
                     <Route path="/login" element={<LoginPage />} />
+                    <Route path="/terms" element={<TermsPage />} />
+                    <Route path="/privacy" element={<PrivacyPolicyPage />} />
 
                     <Route element={<AuthenticatedLayout />}>
                         <Route
@@ -70,6 +76,22 @@ function AppRoutes() {
                             element={
                                 <ProtectedRoute isAuthenticated={isAuthenticated}>
                                     <InstructionsPage />
+                                </ProtectedRoute>
+                            }
+                        />
+                        <Route
+                            path="/support"
+                            element={
+                                <ProtectedRoute isAuthenticated={isAuthenticated}>
+                                    <SupportPage />
+                                </ProtectedRoute>
+                            }
+                        />
+                        <Route
+                            path="/suggestions"
+                            element={
+                                <ProtectedRoute isAuthenticated={isAuthenticated}>
+                                    <SuggestionsPage />
                                 </ProtectedRoute>
                             }
                         />

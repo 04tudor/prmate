@@ -15,6 +15,7 @@ export const PROMPT_KEY = [
     { key: 'project_audit_prompt', label: 'Project Audit', description: 'Prompt for audit of a project' }
 
 ];
+export const SUPPORT_EMAIL = 'jcode@jcode.solutions';
 
 export const FEEDBACK_TYPES = ['PR_REVIEW', 'PUSH_REVIEW', 'PROJECT_ANALYSIS', 'PROJECT_AUDIT'];
 export const STATUSES = ['PROCESSING', 'COMPLETED', 'FAILED'];

@@ -12,7 +12,8 @@ export function Pagination({
                                hasPrevious,
                                onNextPage,
                                onPreviousPage,
-                               onPageSizeChange
+                               onPageSizeChange,
+                               itemLabel = 'feedbacks'
                            }) {
     const startItem = itemsOnPage > 0 ? (currentPage * pageSize) + 1 : 0;
     const endItem = Math.min((currentPage + 1) * pageSize, totalElements);
@@ -20,7 +21,7 @@ export function Pagination({
     return (
         <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
             <div className={`text-sm ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
-                Showing {startItem} - {endItem} of {totalElements} feedbacks
+                Showing {startItem} - {endItem} of {totalElements} {itemLabel}
             </div>
 
             {/* Controls */}

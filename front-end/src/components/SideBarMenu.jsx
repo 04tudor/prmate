@@ -3,7 +3,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { FaChartLine, FaSun, FaMoon } from 'react-icons/fa';
 import {
     BarChart3, FileText, Logs, Settings, Settings2,
-    ChevronLeft, LogOut, SunMoon, HelpCircle, LayoutDashboard
+    ChevronLeft, LogOut, SunMoon, HelpCircle, LayoutDashboard, Mail, Lightbulb
 } from 'lucide-react';
 import { logoutUser } from '../api/user';
 
@@ -104,7 +104,14 @@ export default function SideBarMenu({ user, theme, isOpen, onToggle, onThemeChan
             {/*  Nav  */}
             <nav className="flex flex-col flex-1 overflow-y-auto overflow-x-hidden">
                 <div className="flex-1 py-4">
-
+                    <button onClick={() => onToggle(false)}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200
+                            ${theme === 'light'
+                                ? 'text-gray-400 hover:bg-gray-100 hover:text-gray-700'
+                                : 'text-gray-600 hover:bg-gray-800/50 hover:text-gray-300'}`}>
+                        <ChevronLeft size={20} />
+                        <span>Collapse</span>
+                    </button>
                     {/*  Menu  */}
                     <SectionLabel label="Menu" />
                     <div className="space-y-1 px-3">
@@ -139,6 +146,22 @@ export default function SideBarMenu({ user, theme, isOpen, onToggle, onThemeChan
                                 transition-all duration-200 ${navBtn('/instructions')}`}>
                             <HelpCircle size={20} />
                             <span>How to use</span>
+                        </button>
+
+                        {/* Support */}
+                        <button onClick={() => navigate('/support')}
+                                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
+                                transition-all duration-200 ${navBtn('/support')}`}>
+                            <Mail size={20} />
+                            <span>Support</span>
+                        </button>
+
+                        {/* Suggestions */}
+                        <button onClick={() => navigate('/suggestions')}
+                                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg
+                                transition-all duration-200 ${navBtn('/suggestions')}`}>
+                            <Lightbulb size={20} />
+                            <span>Suggestions</span>
                         </button>
 
                         {/* Theme */}
@@ -218,14 +241,7 @@ export default function SideBarMenu({ user, theme, isOpen, onToggle, onThemeChan
                         <span>Logout</span>
                     </button>
 
-                    <button onClick={() => onToggle(false)}
-                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200
-                            ${theme === 'light'
-                                ? 'text-gray-400 hover:bg-gray-100 hover:text-gray-700'
-                                : 'text-gray-600 hover:bg-gray-800/50 hover:text-gray-300'}`}>
-                        <ChevronLeft size={20} />
-                        <span>Collapse</span>
-                    </button>
+
                 </div>
             </nav>
         </aside>

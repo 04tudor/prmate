@@ -13,3 +13,49 @@ export async function retryFailedFeedback(feedbackId) {
     );
     return handleResponse(response, `failed to retry feedback #${feedbackId}`);
 }
+
+export async function exportFeedbackPdf(feedbackId) {
+    const response = await fetch(
+        `${BASE_URL}/feedbacks/${feedbackId}/export-pdf`,
+        {
+            method: 'GET',
+            credentials: 'include',
+        }
+    );
+
+    if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to export PDF for feedback #${feedbackId}: ${errorText}`);
+    }
+
+    const contentType = response.headers.get('content-type');
+    if (!contentType || !contentType.includes('application/pdf')) {
+        const text = await response.text();
+        throw new Error(`Unexpected response type: ${contentType}. Body: ${text}`);
+    }
+
+    const blob = await response.blob();
+    const contentDisposition = response.headers.get('content-disposition') || '';
+    const filename = getFilenameFromDisposition(contentDisposition, `feedback-${feedbackId}.pdf`);
+
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+}
+
+function getFilenameFromDisposition(contentDisposition, fallback) {
+    if (!contentDisposition) return fallback;
+
+    const starMatch = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+    if (starMatch?.[1]) return decodeURIComponent(starMatch[1].trim());
+
+    const plainMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+    if (plainMatch?.[1]) return plainMatch[1].trim();
+
+    return fallback;
+}

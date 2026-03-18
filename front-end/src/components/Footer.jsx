@@ -22,7 +22,7 @@ export default function Footer({ theme, user }) {
         } backdrop-blur-lg border-t ${
             theme === 'light' ? 'border-black/10' : 'border-white/10'
         } py-8 mt-16`}>
-            <div className="container mx-auto px-6 sm:px-10 grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
+            <div className="container mx-auto px-6 sm:px-10 grid grid-cols-1 sm:grid-cols-3 gap-6 text-center items-start">
                 <div className="flex flex-col items-center">
                     <div className="flex items-center gap-3 mb-4">
                         <img
@@ -43,6 +43,27 @@ export default function Footer({ theme, user }) {
                     <p className={`text-base ${theme === 'light' ? 'text-black/80' : 'text-white/80'}`}>
                         Empowering developers through collaboration and intelligent code review.
                     </p>
+                </div>
+                <div className="flex flex-col items-center justify-center">
+                    <h5 className={`text-xl font-bold mb-5 ${theme === 'light' ? 'text-black' : 'text-white'}`}>
+                        Legal
+                    </h5>
+                    <div className="flex flex-col items-center gap-2">
+                        <a
+                            href="/terms"
+                            className={`${theme === 'light' ? 'text-black/70 hover:text-black' : 'text-white/70 hover:text-white'} transition-colors text-base`}
+                            aria-label="Terms and Conditions"
+                        >
+                            Terms and Conditions
+                        </a>
+                        <a
+                            href="/privacy"
+                            className={`${theme === 'light' ? 'text-black/70 hover:text-black' : 'text-white/70 hover:text-white'} transition-colors text-base`}
+                            aria-label="Privacy Policy"
+                        >
+                            Privacy Policy
+                        </a>
+                    </div>
                 </div>
                 <div className="sm:col-start-3">
                     <h5 className={`text-xl font-bold mb-5 ${theme === 'light' ? 'text-black' : 'text-white'}`}>

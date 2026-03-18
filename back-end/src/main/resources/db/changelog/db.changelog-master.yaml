@@ -89,3 +89,10 @@ databaseChangeLog:
   - include:
       file: changes/030-add-collumn-branch-feedback-table.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/031-create-suggestions-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/032-create-suggestion-votes-table.sql
+      relativeToChangelogFile: true
+

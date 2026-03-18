@@ -74,6 +74,23 @@ export default function LoginPage() {
             <p className={`text-center mt-8 ${theme === 'light' ? 'text-black/60' : 'text-white/60'} text-sm`}>
               Access is granted via Bitbucket authentication.
             </p>
+            <p className={`text-center mt-3 ${theme === 'light' ? 'text-black/60' : 'text-white/60'} text-sm`}>
+              By continuing, you agree to our{' '}
+              <Link
+                to="/terms"
+                className={`${theme === 'light' ? 'text-blue-600 hover:text-blue-500' : 'text-purple-300 hover:text-purple-200'} font-medium no-underline`}
+              >
+                Terms and Conditions
+              </Link>
+              {' '}and{' '}
+              <Link
+                to="/privacy"
+                className={`${theme === 'light' ? 'text-blue-600 hover:text-blue-500' : 'text-purple-300 hover:text-purple-200'} font-medium no-underline`}
+              >
+                Privacy Policy
+              </Link>
+              .
+            </p>
           </div>
         </main>
 

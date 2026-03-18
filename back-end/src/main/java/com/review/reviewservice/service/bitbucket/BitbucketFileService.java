@@ -332,7 +332,6 @@ public class BitbucketFileService {
                                     if (fileContent != null && !fileContent.isBlank()
                                             && fileContent.length() <= ReviewConstants.MAX_FILE_SIZE_BYTES) {
                                         allFiles.add(new FileData(itemPath, fileContent));
-                                        log.debug("Added file: {}", itemPath);
                                     }
                                 } catch (Exception e) {
                                     log.warn("Could not fetch file {}: {}", itemPath, e.getMessage());

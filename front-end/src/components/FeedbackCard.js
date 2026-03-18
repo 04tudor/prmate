@@ -1,7 +1,8 @@
 import React, { useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { ChevronDown, ChevronUp, RotateCw, GitPullRequest, GitCommitHorizontal, Calendar } from 'lucide-react';
+import { exportFeedbackPdf } from '../api/feedback';
+import { ChevronDown, ChevronUp, RotateCw, GitPullRequest, GitCommitHorizontal, Calendar, Download } from 'lucide-react';
 
 
 export function FeedbackCard({
@@ -29,6 +30,16 @@ export function FeedbackCard({
     const isProjectType = feedback.isProjectAnalysis() || feedback.isProjectAudit();
     const repoFullName = feedback.repository?.fullName;
 
+    const handleExportPdf = async (e) => {
+        e.stopPropagation();
+        try {
+            await exportFeedbackPdf(feedback.id);
+        } catch (error) {
+            console.error('Export PDF error:', error);
+        }
+    };
+
+
     return (
         <div className={`${theme === 'light' ? 'bg-white/60' : 'bg-black/60'} border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-4`}>
             <div className="flex items-center justify-between">
@@ -42,7 +53,7 @@ export function FeedbackCard({
 
                     {/* Mobile title: PR link before "by @username", fallback to getDisplayTitle */}
                     <div className="mobile-title-container flex flex-col items-start">
-                        <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'}`}>
+                        <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'} flex items-center gap-2`}>
                             {feedback.isPullRequest() && feedback.prId && repoFullName
                                 ? <>
                                     <a
@@ -88,6 +99,14 @@ export function FeedbackCard({
                     <span className={`feedback-repo text-sm ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'} ml-2 truncate`}>
             {feedback.getRepositoryName()}
           </span>
+                    <button
+                        onClick={handleExportPdf}
+                        className={`ml-2 p-2 rounded transition ${theme === 'light' ? 'text-blue-600 hover:bg-blue-100' : 'text-purple-300 hover:bg-purple-900/40'}`}
+                        title="Export as PDF"
+                        aria-label="Export as PDF"
+                    >
+                        <Download size={16} />
+                    </button>
                     {feedback.isFailed() && !hideRetry && (
                         <button
                             onClick={() => onRetry(feedback.id)}

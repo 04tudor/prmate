@@ -68,7 +68,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Public health endpoints
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
-
+                        .requestMatchers(HttpMethod.GET,"/terms/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/suggestions/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                         .requestMatchers("/webhook/**").permitAll()
@@ -86,6 +87,7 @@ public class SecurityConfig {
                         .requestMatchers("/settings/**").authenticated()
                         .requestMatchers("/statistics/**").authenticated()
                         .requestMatchers("/ai/**").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/suggestions/**").authenticated()
 
                         .requestMatchers("/admin/audit/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/admin/prompts/**").hasRole("SUPER_ADMIN")
