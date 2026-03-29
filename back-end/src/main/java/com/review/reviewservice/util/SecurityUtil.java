@@ -16,6 +16,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SecurityUtil {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SecurityUtil.class);
+
     private final UserRepository userRepository;
     private final CustomOAuth2UserService customOAuth2UserService;
 
@@ -26,17 +28,42 @@ public class SecurityUtil {
      * @param originalAttributes Atributele originale primite de la providerul OAuth2
      */
     public void reAuthenticate(String username, Map<String, Object> originalAttributes) {
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
-
-        OAuth2User updatedOauthUser = customOAuth2UserService.buildOAuth2User(user, originalAttributes);
-
+        User user = userRepository.findByUsername(username).orElse(null);
+        log.info("SecurityUtil: Attempting to find user by username: {}", username);
+        String provider = "bitbucket-login";
+        String usernameAttributeKey = "username";
+        Object auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth instanceof OAuth2AuthenticationToken token) {
+            provider = token.getAuthorizedClientRegistrationId();
+            if ("github-login".equals(provider)) {
+                usernameAttributeKey = "login";
+            }
+        } else if (originalAttributes.containsKey("login")) {
+            provider = "github-login";
+            usernameAttributeKey = "login";
+        }
+        if (user == null) {
+            if ("github-login".equals(provider) && originalAttributes.get("id") != null) {
+                String githubUuid = String.valueOf(originalAttributes.get("id"));
+                log.info("SecurityUtil: Attempting to find user by githubUuid: {}", githubUuid);
+                user = userRepository.findByGithubUuid(githubUuid).orElse(null);
+            } else if ("bitbucket-login".equals(provider) && originalAttributes.get("uuid") != null) {
+                String bitbucketUuid = String.valueOf(originalAttributes.get("uuid"));
+                log.info("SecurityUtil: Attempting to find user by bitbucketUuid: {}", bitbucketUuid);
+                user = userRepository.findByBitbucketUuid(bitbucketUuid).orElse(null);
+            }
+        }
+        if (user == null) {
+            log.error("SecurityUtil: User not found for username: {} (provider: {})", username, provider);
+            throw new UsernameNotFoundException("User not found: " + username);
+        }
+        log.info("SecurityUtil: User found: username={}, githubUuid={}, bitbucketUuid={}", user.getUsername(), user.getGithubUuid(), user.getBitbucketUuid());
+        OAuth2User updatedOauthUser = customOAuth2UserService.buildOAuth2User(user, originalAttributes, usernameAttributeKey);
         OAuth2AuthenticationToken authenticationToken = new OAuth2AuthenticationToken(
                 updatedOauthUser,
                 updatedOauthUser.getAuthorities(),
-                "bitbucket-login"
+                provider
         );
-
         SecurityContextHolder.getContext().setAuthentication(authenticationToken);
     }
 }

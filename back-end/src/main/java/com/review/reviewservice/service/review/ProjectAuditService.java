@@ -10,7 +10,7 @@ import com.review.reviewservice.service.FeedbackUpdateService;
 import com.review.reviewservice.service.ai.AiClientService;
 import com.review.reviewservice.service.ai.AiPromptService;
 import com.review.reviewservice.service.RepositoryService;
-import com.review.reviewservice.service.bitbucket.BitbucketService;
+import com.review.reviewservice.service.scm.SourceControlServiceRouter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class ProjectAuditService {
 
-    private final BitbucketService bitbucketService;
+    private final SourceControlServiceRouter sourceControlServiceRouter;
     private final AiClientService aiClientService;
     private final RepositoryService repositoryService;
     private final FeedbackRepository feedbackRepository;
@@ -41,10 +41,18 @@ public class ProjectAuditService {
      * analysis of the project structure, architecture, and quality.
      */
     public void auditProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel) {
-        auditProjectAsync(repoId, branch, username, overrideAi, overrideModel, null);
+        auditProjectAsync(repoId, branch, username, overrideAi, overrideModel, SourceControlServiceRouter.BITBUCKET);
+    }
+
+    public void auditProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel, String registrationId) {
+        auditProjectAsync(repoId, branch, username, overrideAi, overrideModel, null, registrationId);
     }
 
     public void auditProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel, Long existingFeedbackId) {
+        auditProjectAsync(repoId, branch, username, overrideAi, overrideModel, existingFeedbackId, SourceControlServiceRouter.BITBUCKET);
+    }
+
+    public void auditProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel, Long existingFeedbackId, String registrationId) {
         RepoAnalysisContext context = feedbackUpdateService.prepareAuditContext(repoId, username, overrideAi, overrideModel, existingFeedbackId);
 
         String branchToUse = branch;
@@ -58,7 +66,7 @@ public class ProjectAuditService {
         String finalBranchToUse = branchToUse;
         CompletableFuture.runAsync(() -> {
             try {
-                executeAudit(context, finalBranchToUse, username);
+                executeAudit(context, finalBranchToUse, username, registrationId);
             } catch (Exception e) {
                 log.error("Async audit failed for repo {}: {}", repoId, e.getMessage(), e);
                 feedbackUpdateService.markFailed(context.feedbackId(), "Audit failed: " + e.getMessage());
@@ -72,7 +80,7 @@ public class ProjectAuditService {
     }
 
 
-    private void executeAudit(RepoAnalysisContext context, String branch, String username) {
+    private void executeAudit(RepoAnalysisContext context, String branch, String username, String registrationId) {
         try {
             String targetBranch = (branch == null || branch.isBlank()) ? null : branch.trim();
 
@@ -82,9 +90,9 @@ public class ProjectAuditService {
                     "feedbackId", context.feedbackId()
             ));
 
-            ProjectAuditData auditData = bitbucketService.collectProjectAuditData(
-                    context.repoFullName(), targetBranch, username
-            );
+            ProjectAuditData auditData = sourceControlServiceRouter
+                    .resolve(registrationId)
+                    .collectProjectAuditData(context.repoFullName(), targetBranch, username);
 
             if (auditData == null) {
                 feedbackUpdateService.markFailed(context.feedbackId(),"Could not collect project audit data");

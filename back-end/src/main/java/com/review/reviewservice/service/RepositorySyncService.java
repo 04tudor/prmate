@@ -8,7 +8,8 @@ import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.entity.User;
 import com.review.reviewservice.model.repository.AiModelRepository;
 import com.review.reviewservice.model.repository.RepositoryRepository;
-import com.review.reviewservice.service.bitbucket.BitbucketService;
+import com.review.reviewservice.service.scm.SourceControlService;
+import com.review.reviewservice.service.scm.SourceControlServiceRouter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,17 +25,23 @@ import java.util.stream.Collectors;
 public class RepositorySyncService {
 
     private final RepositoryRepository repositoryRepository;
-    private final BitbucketService bitbucketService;
+    private final SourceControlServiceRouter sourceControlServiceRouter;
     private final AiModelRepository aiModelRepository;
 
 
     @Transactional
     public void fullSync(User user) {
+        fullSync(user, SourceControlServiceRouter.BITBUCKET);
+    }
+
+    @Transactional
+    public void fullSync(User user, String registrationId) {
 
         String username = user.getUsername();
+        SourceControlService sourceControlService = sourceControlServiceRouter.resolve(registrationId);
 
         List<RepositoryPermissionDto> bitbucketRepos =
-                bitbucketService.getUserRepositoryPermissions(username);
+                sourceControlService.getUserRepositoryPermissions(username);
 
         Set<String> bitbucketFullNames = bitbucketRepos.stream()
                 .map(RepositoryPermissionDto::fullName)
@@ -42,7 +49,6 @@ public class RepositorySyncService {
 
         List<RepositoryEntity> localRepos = repositoryRepository.findAllByUser(user);
 
-        // delete missing
         localRepos.stream()
                 .filter(r -> !bitbucketFullNames.contains(r.getFullName()))
                 .forEach(repositoryRepository::delete);
@@ -83,6 +89,11 @@ public class RepositorySyncService {
 
     @Transactional
     public void initialSync(User user) {
-        fullSync(user);
+        initialSync(user, SourceControlServiceRouter.BITBUCKET);
+    }
+
+    @Transactional
+    public void initialSync(User user, String registrationId) {
+        fullSync(user, registrationId);
     }
 }

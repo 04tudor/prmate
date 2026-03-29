@@ -95,4 +95,9 @@ databaseChangeLog:
   - include:
       file: changes/032-create-suggestion-votes-table.sql
       relativeToChangelogFile: true
-
+  - include:
+      file: changes/033-add-github-uuid-to-users.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/034-dropt-constraint-notnull-bitbucketuuid.sql
+      relativeToChangelogFile: true

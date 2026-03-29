@@ -2,6 +2,8 @@ package com.review.reviewservice.util;
 
 import com.review.reviewservice.exceptions.BadRequestException;
 import com.review.reviewservice.exceptions.UnauthorizedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Component;
 
@@ -17,10 +19,25 @@ public class AuthenticationHelper {
         if (oauthUser == null) {
             throw new UnauthorizedException("No authenticated user");
         }
-        String username = oauthUser.getAttribute(USERNAME_ATTRIBUTE);
+        String username = oauthUser.getAttribute("username");
         if (username == null) {
-            throw new BadRequestException("The attribute 'username' is missing.");
+            username = oauthUser.getAttribute("login");
+        }
+        if (username == null) {
+            throw new BadRequestException("The attribute 'username' or 'login' is missing.");
         }
         return username;
+    }
+
+    public String getCurrentRegistrationId(Authentication authentication, OAuth2User oauthUser) {
+        if (authentication instanceof OAuth2AuthenticationToken token) {
+            return token.getAuthorizedClientRegistrationId();
+        }
+
+        if (oauthUser != null && oauthUser.getAttribute("id") != null) {
+            return "github-login";
+        }
+
+        return "bitbucket-login";
     }
 }

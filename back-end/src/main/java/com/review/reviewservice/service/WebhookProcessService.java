@@ -7,6 +7,7 @@ import com.review.reviewservice.dto.bitbucket.*;
 import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.entity.User;
 import com.review.reviewservice.service.bitbucket.BitbucketService;
+import com.review.reviewservice.service.github.GithubWebhookService;
 import com.review.reviewservice.service.review.CodeReviewService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +27,7 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class WebhookProcessService {
     private final BitbucketService bitbucketService;
+    private final GithubWebhookService githubWebhookService;
     private final CodeReviewService codeReviewService;
     private final FeedbackService feedbackService;
     private final RepositoryService repositoryService;
@@ -143,6 +145,124 @@ public class WebhookProcessService {
                 reviewResult.getCost(),
                 FeedbackStatus.COMPLETED
         );
+        sendWsUpdate(configUsername, Map.of(
+                StringConstants.STAGE_KEY, "Done",
+                "status", "Done",
+                "commit", commitHash.substring(0, 7),
+                "repo", repoFullName
+        ));
+    }
+
+    @Transactional
+    public void processGithubPushReview(
+            User configUser,
+            String configUsername,
+            String repoFullName,
+            String commitHash,
+            String commitMessage,
+            String authorDisplayName,
+            String authorUuid,
+            String aiType,
+            String modelName,
+            List<String> effectiveAspects) {
+
+        sendWsUpdate(configUsername, Map.of(
+                StringConstants.STAGE_KEY, "Processing commit " + commitHash.substring(0, 7)));
+
+        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Fetching modified files"));
+
+        List<FileData> files = githubWebhookService.getModifiedFilesForPush(repoFullName, commitHash, configUsername);
+
+        if (files.isEmpty()) {
+            log.info("No relevant files to review in GitHub commit {}", commitHash);
+            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "No files to review"));
+            return;
+        }
+
+        sendWsUpdate(configUsername, Map.of(
+                StringConstants.STAGE_KEY, "AI analyzing code",
+                "aspectsCount", effectiveAspects.size(),
+                "aiModel", aiType + " / " + modelName
+        ));
+
+        ReviewResult reviewResult =
+                codeReviewService.reviewFiles(configUsername, files, aiType, modelName, effectiveAspects, false);
+
+        RepositoryEntity repoEntity = repositoryService.getRepositoryEntityByFullName(repoFullName, configUsername);
+
+        if (!reviewResult.isSuccess()) {
+            log.error("Review failed for GitHub commit {} in {}: {}",
+                    commitHash.substring(0, 7), repoFullName, reviewResult.getGeneralFeedback());
+
+            sendWsUpdate(configUsername, Map.of(
+                    StringConstants.STAGE_KEY, "Review failed",
+                    "error", reviewResult.getGeneralFeedback()
+            ));
+
+            feedbackService.saveWithStatus(
+                    null,
+                    repoEntity,
+                    reviewResult.getGeneralFeedback(),
+                    modelName,
+                    authorUuid,
+                    authorDisplayName,
+                    configUsername,
+                    0,
+                    commitHash,
+                    reviewResult.getCost(),
+                    FeedbackStatus.FAILED
+            );
+            return;
+        }
+
+        String generalFeedback = reviewResult.getGeneralFeedback();
+        if (generalFeedback == null || generalFeedback.trim().isEmpty()) {
+            log.warn("No feedback generated for GitHub commit {}", commitHash);
+            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "No feedback generated"));
+            return;
+        }
+
+        int rate = extractRate(generalFeedback);
+        LocalDateTime now = LocalDateTime.now();
+        String formattedTime = now.format(StringConstants.TIME_FMT);
+
+        String header = String.format("""
+                **Automated AI Code Review (Push)**  
+                For: **@%s**  
+                Commit: %s
+                Message: %s
+                Generated At: %s  
+                Model: %s (%s)                  
+                ---
+                """,
+                authorDisplayName,
+                commitHash.substring(0, 7),
+                commitMessage.trim(),
+                formattedTime,
+                aiType.toUpperCase(),
+                modelName);
+
+        String fullComment = header + generalFeedback;
+
+        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting comment to commit"));
+        githubWebhookService.postCommentToCommit(repoFullName, commitHash, fullComment, configUsername);
+
+        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Saving feedback"));
+
+        feedbackService.saveWithStatus(
+                null,
+                repoEntity,
+                generalFeedback,
+                modelName,
+                authorUuid,
+                authorDisplayName,
+                configUsername,
+                rate,
+                commitHash,
+                reviewResult.getCost(),
+                FeedbackStatus.COMPLETED
+        );
+
         sendWsUpdate(configUsername, Map.of(
                 StringConstants.STAGE_KEY, "Done",
                 "status", "Done",
@@ -299,6 +419,153 @@ public class WebhookProcessService {
             throw e;
         }
     }
+
+    @Transactional
+    public void processGithubPullRequestReview(
+            User configUser,
+            String configUsername,
+            String repoFullName,
+            String authorDisplayName,
+            String authorUuid,
+            Long prId,
+            String aiType,
+            String modelName,
+            List<String> effectiveAspects) {
+
+        if (feedbackService.existsCompletedFeedback(prId, repoFullName, configUsername)) {
+            log.info("Completed feedback already exists for GitHub PR #{} in {}, skipping", prId, repoFullName);
+            sendWsUpdate(configUsername, Map.of(
+                    StringConstants.STAGE_KEY, "Skipped - feedback already exists",
+                    "prId", prId
+            ));
+            return;
+        }
+
+        feedbackService.deleteFailedFeedback(prId, repoFullName, configUsername);
+
+        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Processing PR #" + prId));
+
+        RepositoryEntity repoEntity = repositoryService.getRepositoryEntityByFullName(repoFullName, configUsername);
+
+        try {
+            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Fetching modified files"));
+            String headSha = githubWebhookService.getPullRequestHeadSha(repoFullName, prId, configUsername);
+            List<FileData> files = githubWebhookService.getModifiedFilesForPullRequest(repoFullName, prId, configUsername, headSha);
+
+            sendWsUpdate(configUsername, Map.of(
+                    StringConstants.STAGE_KEY, "AI analyzing code",
+                    "aspectsCount", effectiveAspects.size(),
+                    "aiModel", aiType + " / " + modelName
+            ));
+
+            ReviewResult reviewResult =
+                    codeReviewService.reviewFiles(configUsername, files, aiType, modelName, effectiveAspects, true);
+
+            String generalFeedback = reviewResult.getGeneralFeedback();
+            if (!reviewResult.isSuccess()) {
+                String errorMessage = "Error: " + (reviewResult.getGeneralFeedback() != null
+                        ? reviewResult.getGeneralFeedback()
+                        : "Unknown error occurred");
+
+                log.error("Review failed for GitHub PR #{} in {}: {}", prId, repoFullName, errorMessage);
+
+                sendWsUpdate(configUsername, Map.of(
+                        StringConstants.STAGE_KEY, "Review failed",
+                        "error", errorMessage
+                ));
+
+                feedbackService.saveWithStatus(
+                        prId,
+                        repoEntity,
+                        errorMessage,
+                        modelName,
+                        authorUuid,
+                        authorDisplayName,
+                        configUsername,
+                        0,
+                        null,
+                        BigDecimal.valueOf(0.0),
+                        FeedbackStatus.FAILED
+                );
+                return;
+            }
+
+            int rate = extractRate(generalFeedback);
+            LocalDateTime now = LocalDateTime.now();
+            String formattedTime = now.format(StringConstants.TIME_FMT);
+
+            String header = String.format("""
+                **Automated AI Code Review**  
+                For: **@%s**  
+                Generated At: %s  
+                Model: %s (%s)                  
+                ---
+                """,
+                    authorDisplayName,
+                    formattedTime,
+                    aiType.toUpperCase(),
+                    modelName);
+
+            String fullComment = header + generalFeedback;
+
+            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting general comment"));
+            githubWebhookService.postCommentToPullRequest(repoFullName, prId, fullComment, configUsername);
+
+            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
+            for (InlineComment inline : reviewResult.getInlineComments()) {
+                githubWebhookService.postInlineCommentToPullRequest(repoFullName, prId, headSha, inline, configUsername);
+            }
+
+            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Saving feedback"));
+
+            feedbackService.saveWithStatus(
+                    prId,
+                    repoEntity,
+                    generalFeedback,
+                    modelName,
+                    authorUuid,
+                    authorDisplayName,
+                    configUsername,
+                    rate,
+                    null,
+                    reviewResult.getCost(),
+                    FeedbackStatus.COMPLETED
+            );
+
+            sendWsUpdate(configUsername, Map.of(
+                    StringConstants.STAGE_KEY, "Done",
+                    "status", "Done",
+                    "prId", prId,
+                    "repo", repoFullName
+            ));
+
+        } catch (Exception e) {
+            log.error("Failed to process GitHub PR #{}: {}", prId, e.getMessage(), e);
+
+            feedbackService.saveWithStatus(
+                    prId,
+                    repoEntity,
+                    "Error: " + e.getMessage(),
+                    modelName,
+                    authorUuid,
+                    authorDisplayName,
+                    configUsername,
+                    0,
+                    null,
+                    BigDecimal.valueOf(0.0),
+                    FeedbackStatus.FAILED
+            );
+
+            sendWsUpdate(configUsername, Map.of(
+                    StringConstants.STAGE_KEY, "Error",
+                    "error", e.getMessage(),
+                    "canRetry", true
+            ));
+
+            throw e;
+        }
+    }
+
     private void sendWsUpdate(String username, Map<String, Object> payload) {
         messagingTemplate.convertAndSend(StringConstants.WS_DEST + username, payload);
     }

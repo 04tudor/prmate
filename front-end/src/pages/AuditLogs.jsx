@@ -57,7 +57,7 @@ export default function AuditLogs() {
             try {
                 const data = await getAllAuditLogs(currentPage, pageSize);
                 setLogs(data.content || []);
-                setTotalPages(data.totalPages || 0);
+                setTotalPages(data.page?.totalPages || 0);
                 setLoading(false);
             } catch (err) {
                 console.error('Failed to fetch audit logs:', err);
@@ -108,7 +108,7 @@ export default function AuditLogs() {
         try {
             const data = await filterAuditLogs(filters, 0, pageSize);
             setLogs(data.content || []);
-            setTotalPages(data.totalPages || 0);
+            setTotalPages(data.page?.totalPages || 0);
             setFilterOpen(false);
         } catch (err) {
             console.error('Failed to filter logs:', err);
@@ -132,7 +132,7 @@ export default function AuditLogs() {
         try {
             const data = await getAllAuditLogs(0, pageSize);
             setLogs(data.content || []);
-            setTotalPages(data.totalPages || 0);
+            setTotalPages(data.page?.totalPages || 0);
             setFilterOpen(false);
         } catch (err) {
             console.error('Failed to reset logs:', err);
@@ -154,7 +154,7 @@ export default function AuditLogs() {
 
             const data = await getAllAuditLogs(currentPage, pageSize);
             setLogs(data.content || []);
-            setTotalPages(data.totalPages || 0);
+            setTotalPages(data.page?.totalPages || 0);
 
             const statsData = await getAuditStats();
             setStats(statsData);
@@ -218,6 +218,109 @@ export default function AuditLogs() {
         );
     }
 
+    // Compact inline pagination for the action bar — always visible
+    const renderInlinePagination = () => (
+        <div className="flex items-center space-x-1">
+            <button
+                onClick={() => setCurrentPage(prev => Math.max(0, prev - 1))}
+                disabled={currentPage === 0}
+                className={`p-1.5 rounded-lg flex items-center ${
+                    currentPage === 0
+                        ? theme === 'light' ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-gray-800 text-gray-600 cursor-not-allowed'
+                        : theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
+                } transition-all`}
+            >
+                <ChevronLeft size={16} />
+            </button>
+            <span className={`text-sm font-semibold px-2 ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>
+                {currentPage + 1} / {totalPages || 1}
+            </span>
+            <button
+                onClick={() => setCurrentPage(prev => Math.min(totalPages - 1, prev + 1))}
+                disabled={currentPage >= totalPages - 1}
+                className={`p-1.5 rounded-lg flex items-center ${
+                    currentPage >= totalPages - 1
+                        ? theme === 'light' ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-gray-800 text-gray-600 cursor-not-allowed'
+                        : theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
+                } transition-all`}
+            >
+                <ChevronRight size={16} />
+            </button>
+        </div>
+    );
+
+    // Full pagination controls below the table
+    const renderPagination = () => (
+        totalPages > 1 && (
+            <div className={`flex flex-col items-center justify-between px-4 py-4 border-t ${theme === 'light' ? 'border-gray-200' : 'border-white/10'}`}>
+                <div className="flex items-center space-x-2 mb-2">
+                    <button
+                        onClick={() => setCurrentPage(prev => Math.max(0, prev - 1))}
+                        disabled={currentPage === 0}
+                        className={`px-4 py-2 rounded-lg flex items-center space-x-2 ${
+                            currentPage === 0
+                                ? theme === 'light' ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-gray-800 text-gray-600 cursor-not-allowed'
+                                : theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
+                        } transition-all font-semibold`}
+                    >
+                        <ChevronLeft size={18} />
+                        <span>Previous</span>
+                    </button>
+                    {/* Page numbers */}
+                    {(() => {
+                        const pageButtons = [];
+                        const maxPagesToShow = 5;
+                        let startPage = Math.max(0, currentPage - Math.floor(maxPagesToShow / 2));
+                        let endPage = startPage + maxPagesToShow - 1;
+                        if (endPage >= totalPages) {
+                            endPage = totalPages - 1;
+                            startPage = Math.max(0, endPage - maxPagesToShow + 1);
+                        }
+                        if (startPage > 0) {
+                            pageButtons.push(
+                                <button key={0} onClick={() => setCurrentPage(0)} className={`px-2 py-1 rounded ${currentPage === 0 ? 'font-bold underline' : ''}`}>1</button>
+                            );
+                            if (startPage > 1) pageButtons.push(<span key="start-ellipsis">...</span>);
+                        }
+                        for (let i = startPage; i <= endPage; i++) {
+                            pageButtons.push(
+                                <button
+                                    key={i}
+                                    onClick={() => setCurrentPage(i)}
+                                    className={`px-2 py-1 rounded ${currentPage === i ? (theme === 'light' ? 'bg-blue-600 text-white font-bold' : 'bg-purple-600 text-white font-bold') : (theme === 'light' ? 'bg-gray-100 text-black' : 'bg-gray-800 text-white')}`}
+                                >
+                                    {i + 1}
+                                </button>
+                            );
+                        }
+                        if (endPage < totalPages - 1) {
+                            if (endPage < totalPages - 2) pageButtons.push(<span key="end-ellipsis">...</span>);
+                            pageButtons.push(
+                                <button key={totalPages - 1} onClick={() => setCurrentPage(totalPages - 1)} className={`px-2 py-1 rounded ${currentPage === totalPages - 1 ? 'font-bold underline' : ''}`}>{totalPages}</button>
+                            );
+                        }
+                        return pageButtons;
+                    })()}
+                    <button
+                        onClick={() => setCurrentPage(prev => Math.min(totalPages - 1, prev + 1))}
+                        disabled={currentPage >= totalPages - 1}
+                        className={`px-4 py-2 rounded-lg flex items-center space-x-2 ${
+                            currentPage >= totalPages - 1
+                                ? theme === 'light' ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-gray-800 text-gray-600 cursor-not-allowed'
+                                : theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
+                        } transition-all font-semibold`}
+                    >
+                        <span>Next</span>
+                        <ChevronRight size={18} />
+                    </button>
+                </div>
+                <span className={`text-sm font-medium ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>
+                    Page {currentPage + 1} of {totalPages}
+                </span>
+            </div>
+        )
+    );
+
     return (
         <div className={`relative min-h-screen ${
             theme === 'light' ? 'bg-white text-black' : 'bg-black text-white'
@@ -230,9 +333,6 @@ export default function AuditLogs() {
                 </div>
             )}
 
-            {/*
-          * AppLayout gestionează sidebar + header + margin-left.
-          */}
             <AppLayout
                 user={user}
                 theme={theme}
@@ -416,40 +516,44 @@ export default function AuditLogs() {
                     </div>
                 )}
 
-                {/* Action Bar */}
-                <div className={`${theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'} backdrop-blur-md border rounded-2xl p-4 mb-6 flex flex-wrap gap-4 items-center justify-between shadow-xl`}>
-                    <div className="flex flex-wrap gap-3">
-                        <button
-                            onClick={() => setFilterOpen(!filterOpen)}
-                            className={`px-4 py-2 rounded-lg flex items-center space-x-2 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'} transition-all shadow-lg`}
-                        >
-                            <Filter size={18} />
-                            <span>Filter</span>
-                        </button>
-                        <button
-                            onClick={() => handleCleanup(5)}
-                            className={`px-4 py-2 rounded-lg flex items-center space-x-2 border ${theme === 'light' ? 'border-red-600 text-red-600 hover:bg-red-600 hover:text-white' : 'border-red-500 text-red-500 hover:bg-red-500 hover:text-white'} transition-all`}
-                        >
-                            <Trash2 size={18} />
-                            <span>Cleanup (5)</span>
-                        </button>
+                    {/* Action Bar */}
+                    <div className={`${theme === 'light' ? 'bg-white/60 border-black/10' : 'bg-black/60 border-white/10'} backdrop-blur-md border rounded-2xl p-4 mb-6 flex flex-wrap gap-4 items-center justify-between shadow-xl`}>
+                        <div className="flex flex-wrap gap-3">
+                            <button
+                                onClick={() => setFilterOpen(!filterOpen)}
+                                className={`px-4 py-2 rounded-lg flex items-center space-x-2 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'} transition-all shadow-lg`}
+                            >
+                                <Filter size={18} />
+                                <span>Filter</span>
+                            </button>
+                            <button
+                                onClick={() => handleCleanup(5)}
+                                className={`px-4 py-2 rounded-lg flex items-center space-x-2 border ${theme === 'light' ? 'border-red-600 text-red-600 hover:bg-red-600 hover:text-white' : 'border-red-500 text-red-500 hover:bg-red-500 hover:text-white'} transition-all`}
+                            >
+                                <Trash2 size={18} />
+                                <span>Cleanup (5)</span>
+                            </button>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <div className="flex items-center space-x-2">
+                                <label className={`text-sm ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Page size:</label>
+                                <select
+                                    value={pageSize}
+                                    onChange={(e) => {
+                                        setPageSize(Number(e.target.value));
+                                        setCurrentPage(0);
+                                    }}
+                                    className={`px-3 py-2 rounded-lg ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} border focus:outline-none focus:ring-2 focus:ring-purple-500`}
+                                >
+                                    <option value={25}>25</option>
+                                    <option value={50}>50</option>
+                                    <option value={100}>100</option>
+                                </select>
+                            </div>
+                            {/* Compact pagination right next to page size */}
+                            {renderInlinePagination()}
+                        </div>
                     </div>
-                    <div className="flex items-center space-x-2">
-                        <label className={`text-sm ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>Page size:</label>
-                        <select
-                            value={pageSize}
-                            onChange={(e) => {
-                                setPageSize(Number(e.target.value));
-                                setCurrentPage(0);
-                            }}
-                            className={`px-3 py-2 rounded-lg ${theme === 'light' ? 'bg-white border-gray-300 text-black' : 'bg-gray-800 border-gray-600 text-white'} border focus:outline-none focus:ring-2 focus:ring-purple-500`}
-                        >
-                            <option value={25}>25</option>
-                            <option value={50}>50</option>
-                            <option value={100}>100</option>
-                        </select>
-                    </div>
-                </div>
 
                 {/* Filter Panel */}
                 {filterOpen && (
@@ -598,40 +702,10 @@ export default function AuditLogs() {
                         </table>
                     </div>
 
-                    {/* Pagination */}
-                    {totalPages > 1 && (
-                        <div className={`flex items-center justify-between px-4 py-4 border-t ${theme === 'light' ? 'border-gray-200' : 'border-white/10'}`}>
-                            <button
-                                onClick={() => setCurrentPage(prev => Math.max(0, prev - 1))}
-                                disabled={currentPage === 0}
-                                className={`px-4 py-2 rounded-lg flex items-center space-x-2 ${
-                                    currentPage === 0
-                                        ? theme === 'light' ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-gray-800 text-gray-600 cursor-not-allowed'
-                                        : theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
-                                } transition-all font-semibold`}
-                            >
-                                <ChevronLeft size={18} />
-                                <span>Previous</span>
-                            </button>
-                            <span className={`text-sm font-medium ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>
-                                Page {currentPage + 1} of {totalPages}
-                            </span>
-                            <button
-                                onClick={() => setCurrentPage(prev => Math.min(totalPages - 1, prev + 1))}
-                                disabled={currentPage >= totalPages - 1}
-                                className={`px-4 py-2 rounded-lg flex items-center space-x-2 ${
-                                    currentPage >= totalPages - 1
-                                        ? theme === 'light' ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-gray-800 text-gray-600 cursor-not-allowed'
-                                        : theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
-                                } transition-all font-semibold`}
-                            >
-                                <span>Next</span>
-                                <ChevronRight size={18} />
-                            </button>
-                        </div>
-                    )}
-                </div>
-            </main>
+                        {/* Full pagination below the table */}
+                        {renderPagination()}
+                    </div>
+                </main>
 
                 <Footer theme={theme} user={user} />
 

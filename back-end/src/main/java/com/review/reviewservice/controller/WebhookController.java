@@ -67,6 +67,44 @@ public class WebhookController {
         return ResponseEntity.ok("Event type not supported");
     }
 
+    @PostMapping("/github/{token}")
+    public ResponseEntity<String> receiveGithubWebhook(
+            @PathVariable String token,
+            @RequestHeader(value = "X-GitHub-Event", required = false) String event,
+            @RequestBody Map<String, Object> rawPayload) {
+
+        WebhookToken wt = webhookTokenRepository.findByTokenAndActiveTrue(token)
+                .orElseThrow(() -> new ResourceNotFoundException("Invalid or inactive token"));
+
+        User configUser = wt.getUser();
+        String configUsername = configUser.getUsername();
+
+        String repoFullName = extractRepoFullName(rawPayload);
+        if (repoFullName == null || repoFullName.isBlank()) {
+            return ResponseEntity.ok("Event ignored - repository not found");
+        }
+
+        RepositoryDto repoDto = getRepoDtoFromPayload(rawPayload, configUsername);
+
+        if ("push".equals(event)) {
+            if (repoDto != null && (!repoDto.reviewEnabled() || !repoDto.pushReviewEnabled())) {
+                log.info("Push review disabled for repo, skipping");
+                return ResponseEntity.ok("Push review disabled");
+            }
+            return handleGithubPushEvent(rawPayload, configUser, configUsername, repoFullName);
+        }
+
+        if ("pull_request".equals(event)) {
+            if (repoDto != null && (!repoDto.reviewEnabled() || !repoDto.prReviewEnabled())) {
+                log.info("PR review disabled for repo, skipping");
+                return ResponseEntity.ok("PR review disabled");
+            }
+            return handleGithubPullRequestEvent(rawPayload, configUser, configUsername, repoFullName);
+        }
+
+        return ResponseEntity.ok("Event type not supported");
+    }
+
     private ResponseEntity<String> handlePushEvent(
             Map<String, Object> rawPayload,
             User configUser,
@@ -203,6 +241,129 @@ public class WebhookController {
     }
 
     @SuppressWarnings("unchecked")
+    private ResponseEntity<String> handleGithubPushEvent(
+            Map<String, Object> rawPayload,
+            User configUser,
+            String configUsername,
+            String repoFullName) {
+
+        try {
+            Boolean deleted = (Boolean) rawPayload.get("deleted");
+            if (Boolean.TRUE.equals(deleted)) {
+                log.info("Ignoring GitHub branch deletion event");
+                return ResponseEntity.ok("Branch deletion ignored");
+            }
+
+            String commitHash = (String) rawPayload.get("after");
+            if (commitHash == null || commitHash.isBlank() || commitHash.matches("0+")) {
+                return ResponseEntity.ok("Push event ignored - no commit hash");
+            }
+
+            Map<String, Object> headCommit = (Map<String, Object>) rawPayload.get("head_commit");
+            String commitMessage = headCommit != null ? String.valueOf(headCommit.getOrDefault("message", "")) : "";
+
+            Map<String, Object> sender = (Map<String, Object>) rawPayload.get("sender");
+            String authorDisplayName = sender != null ? String.valueOf(sender.getOrDefault("login", "Unknown")) : "Unknown";
+            String authorUuid = sender != null ? String.valueOf(sender.getOrDefault("id", "")) : "";
+
+            RepositoryDto repoDto = repositoryService.getByFullName(repoFullName, configUsername);
+            AiModelDto aiModelDto = repoDto.aiModelDto();
+            String aiName = aiModelDto != null ? aiModelDto.ai().toLowerCase() : StringConstants.DEFAULT_REPOSITORY_AI_NAME;
+            String modelName = aiModelDto != null ? aiModelDto.model() : StringConstants.DEFAULT_REPOSITORY_AI_MODEL;
+            List<String> aspects = (repoDto.reviewAspects() != null && !repoDto.reviewAspects().isEmpty())
+                    ? repoDto.reviewAspects()
+                    : StringConstants.DEFAULT_ASPECTS;
+
+            CompletableFuture.runAsync(() -> {
+                try {
+                    webhookProcessService.processGithubPushReview(
+                            configUser,
+                            configUsername,
+                            repoFullName,
+                            commitHash,
+                            commitMessage,
+                            authorDisplayName,
+                            authorUuid,
+                            aiName,
+                            modelName,
+                            aspects
+                    );
+                } catch (Exception e) {
+                    log.error("Async GitHub push review failed for commit {} in {}: {}",
+                            commitHash.substring(0, Math.min(commitHash.length(), 7)), repoFullName, e.getMessage(), e);
+                    sendWsUpdate(configUsername, Map.of(
+                            StringConstants.STAGE_KEY, "Error",
+                            "error", e.getMessage()));
+                }
+            });
+
+            return ResponseEntity.ok("Push event accepted - processing async");
+        } catch (Exception e) {
+            log.error("Failed to parse GitHub push event: {}", e.getMessage(), e);
+            return ResponseEntity.ok("Push event ignored due to parsing error");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private ResponseEntity<String> handleGithubPullRequestEvent(
+            Map<String, Object> rawPayload,
+            User configUser,
+            String configUsername,
+            String repoFullName) {
+        try {
+            String action = String.valueOf(rawPayload.getOrDefault("action", ""));
+            if (!Set.of("opened", "reopened", "synchronize").contains(action)) {
+                return ResponseEntity.ok("PR action ignored");
+            }
+
+            Object numberObj = rawPayload.get("number");
+            if (!(numberObj instanceof Number number)) {
+                return ResponseEntity.ok("PR event ignored - invalid number");
+            }
+            long prId = number.longValue();
+
+            Map<String, Object> pullRequest = (Map<String, Object>) rawPayload.get("pull_request");
+            Map<String, Object> user = pullRequest != null ? (Map<String, Object>) pullRequest.get("user") : null;
+
+            String authorDisplayName = user != null ? String.valueOf(user.getOrDefault("login", "Unknown")) : "Unknown";
+            String authorUuid = user != null ? String.valueOf(user.getOrDefault("id", "")) : "";
+
+            RepositoryDto repoDto = repositoryService.getByFullName(repoFullName, configUsername);
+            AiModelDto aiModelDto = repoDto.aiModelDto();
+            String aiName = aiModelDto != null ? aiModelDto.ai().toLowerCase() : StringConstants.DEFAULT_REPOSITORY_AI_NAME;
+            String modelName = aiModelDto != null ? aiModelDto.model() : StringConstants.DEFAULT_REPOSITORY_AI_MODEL;
+            List<String> aspects = (repoDto.reviewAspects() != null && !repoDto.reviewAspects().isEmpty())
+                    ? repoDto.reviewAspects()
+                    : StringConstants.DEFAULT_ASPECTS;
+
+            CompletableFuture.runAsync(() -> {
+                try {
+                    webhookProcessService.processGithubPullRequestReview(
+                            configUser,
+                            configUsername,
+                            repoFullName,
+                            authorDisplayName,
+                            authorUuid,
+                            prId,
+                            aiName,
+                            modelName,
+                            aspects
+                    );
+                } catch (Exception e) {
+                    log.error("Async GitHub review failed for PR #{} in {}: {}", prId, repoFullName, e.getMessage(), e);
+                    sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Error", "error", e.getMessage()));
+                }
+            });
+
+            return ResponseEntity.ok("Pull request event accepted - processing async");
+
+        } catch (Exception e) {
+            log.error("Failed to parse GitHub PR event: {}", e.getMessage(), e);
+            return ResponseEntity.badRequest().body("Invalid PR payload");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
     private RepositoryDto getRepoDtoFromPayload(Map<String, Object> rawPayload, String configUsername) {
         try {
             Map<String, Object> repo = (Map<String, Object>) rawPayload.get("repository");
@@ -211,6 +372,20 @@ public class WebhookController {
             return fullName != null ? repositoryService.getByFullName(fullName, configUsername) : null;
         } catch (Exception e) {
             log.warn("Could not fetch repo config for event filtering: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private String extractRepoFullName(Map<String, Object> rawPayload) {
+        try {
+            Map<String, Object> repo = (Map<String, Object>) rawPayload.get("repository");
+            if (repo == null) {
+                return null;
+            }
+            Object fullName = repo.get("full_name");
+            return fullName != null ? String.valueOf(fullName) : null;
+        } catch (Exception e) {
             return null;
         }
     }

@@ -107,24 +107,24 @@ public class RepositoryService {
     }
 
     private void applyConfigToRepository(RepositoryEntity repo, RepositoryConfigDto configDto) {
-        if (configDto.aiModel() != null &&
-                configDto.aiModel().getAi() != null &&
-                configDto.aiModel().getModel() != null) {
+        String requestedAi = configDto.requestedAi();
+        String requestedModel = configDto.requestedModel();
+
+        if (requestedAi != null && requestedModel != null) {
 
             AiModel managedAiModel = aiModelRepository
                     .findByAiIgnoreCaseAndModelIgnoreCase(
-                            configDto.aiModel().getAi(),
-                            configDto.aiModel().getModel()
+                            requestedAi,
+                            requestedModel
                     )
                     .orElseGet(() -> {
                         AiModel newModel = new AiModel();
-                        newModel.setAi(configDto.aiModel().getAi());
-                        newModel.setModel(configDto.aiModel().getModel());
+                        newModel.setAi(requestedAi);
+                        newModel.setModel(requestedModel);
                         return aiModelRepository.save(newModel);
                     });
 
             repo.setAiModel(managedAiModel);
-        } else if (configDto.aiModel() == null) {
         }
 
         if (configDto.reviewAspects() != null) {

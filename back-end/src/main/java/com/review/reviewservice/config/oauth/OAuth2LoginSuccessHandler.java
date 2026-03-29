@@ -37,12 +37,36 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             Authentication authentication) throws IOException {
 
         OAuth2User oauthUser = (OAuth2User) authentication.getPrincipal();
-        String username = oauthUser.getAttribute("username");
+        String registrationId = null;
+        if (authentication.getAuthorities() != null && !authentication.getAuthorities().isEmpty()) {
+            try {
+                registrationId = (String) authentication.getClass().getMethod("getAuthorizedClientRegistrationId").invoke(authentication);
+            } catch (Exception ignored) {}
+        }
+        if (registrationId == null && oauthUser.getAttributes().containsKey("uuid")) {
+            registrationId = "bitbucket-login";
+        } else if (registrationId == null && oauthUser.getAttributes().containsKey("id")) {
+            registrationId = "github-login";
+        }
+        User user = null;
+        if ("bitbucket-login".equals(registrationId)) {
+            String bitbucketUuid = oauthUser.getAttribute("uuid");
+            if (bitbucketUuid != null) {
+                user = userRepository.findByBitbucketUuid(bitbucketUuid).orElse(null);
+            }
+        } else if ("github-login".equals(registrationId)) {
+            Object githubIdObj = oauthUser.getAttribute("id");
+            String githubUuid = githubIdObj != null ? String.valueOf(githubIdObj) : null;
+            if (githubUuid != null) {
+                user = userRepository.findByGithubUuid(githubUuid).orElse(null);
+            }
+        }
+        if (user == null) {
+            log.error("[OAuth2LoginSuccessHandler] User not found by provider UUID after OAuth authentication. Attributes: {}", oauthUser.getAttributes());
+            throw new IllegalStateException("User not found after OAuth authentication by provider UUID");
+        }
 
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new IllegalStateException("User not found after OAuth authentication: " + username));
-
-        repositorySyncService.initialSync(user);
+        repositorySyncService.initialSync(user, registrationId);
 
         String redirectUrl = getRedirectUrl(request, response);
 

@@ -29,6 +29,8 @@ export function FeedbackCard({
 
     const isProjectType = feedback.isProjectAnalysis() || feedback.isProjectAudit();
     const repoFullName = feedback.repository?.fullName;
+    const isGithubAuthor = /^\d+$/.test(String(feedback.prAuthorUuid || '').trim());
+    const prBaseUrl = isGithubAuthor ? 'https://github.com' : 'https://bitbucket.org';
 
     const handleExportPdf = async (e) => {
         e.stopPropagation();
@@ -57,7 +59,9 @@ export function FeedbackCard({
                             {feedback.isPullRequest() && feedback.prId && repoFullName
                                 ? <>
                                     <a
-                                        href={`https://bitbucket.org/${repoFullName}/pull-requests/${feedback.prId}`}
+                                        href={isGithubAuthor
+                                            ? `${prBaseUrl}/${repoFullName}/pull/${feedback.prId}`
+                                            : `${prBaseUrl}/${repoFullName}/pull-requests/${feedback.prId}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="hover:underline"

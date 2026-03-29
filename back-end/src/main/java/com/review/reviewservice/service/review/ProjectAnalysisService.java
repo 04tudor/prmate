@@ -14,7 +14,7 @@ import com.review.reviewservice.model.repository.FeedbackRepository;
 import com.review.reviewservice.service.ai.AiClientService;
 import com.review.reviewservice.service.ai.AiPromptService;
 import com.review.reviewservice.service.RepositoryService;
-import com.review.reviewservice.service.bitbucket.BitbucketService;
+import com.review.reviewservice.service.scm.SourceControlServiceRouter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -32,7 +32,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ProjectAnalysisService {
 
-    private final BitbucketService bitbucketService;
+    private final SourceControlServiceRouter sourceControlServiceRouter;
     private final AiClientService aiClientService;
     private final RepositoryService repositoryService;
     private final FeedbackRepository feedbackRepository;
@@ -45,11 +45,21 @@ public class ProjectAnalysisService {
      */
     @Transactional
     public void analyzeProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel) {
-        analyzeProjectAsync(repoId, branch, username, overrideAi, overrideModel, null);
+        analyzeProjectAsync(repoId, branch, username, overrideAi, overrideModel, SourceControlServiceRouter.BITBUCKET);
+    }
+
+    @Transactional
+    public void analyzeProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel, String registrationId) {
+        analyzeProjectAsync(repoId, branch, username, overrideAi, overrideModel, null, registrationId);
     }
 
     @Transactional
     public void analyzeProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel, Long existingFeedbackId) {
+        analyzeProjectAsync(repoId, branch, username, overrideAi, overrideModel, existingFeedbackId, SourceControlServiceRouter.BITBUCKET);
+    }
+
+    @Transactional
+    public void analyzeProjectAsync(Long repoId, String branch, String username, String overrideAi, String overrideModel, Long existingFeedbackId, String registrationId) {
         RepoAnalysisContext context = prepareAnalysisContext(repoId, username, overrideAi, overrideModel, existingFeedbackId);
 
         String branchToUse = branch;
@@ -63,7 +73,7 @@ public class ProjectAnalysisService {
         String finalBranchToUse = branchToUse;
         CompletableFuture.runAsync(() -> {
             try {
-                executeAnalysis(context, finalBranchToUse, username);
+                executeAnalysis(context, finalBranchToUse, username, registrationId);
             } catch (Exception e) {
                 log.error("Async project analysis failed for repo {}: {}", repoId, e.getMessage(), e);
                 updateFeedbackAsFailed(context.feedbackId(), "Analysis failed: " + e.getMessage());
@@ -125,7 +135,7 @@ public class ProjectAnalysisService {
         return new RepoAnalysisContext(repoId, repoFullName, aiType, modelName, feedback.getId());
     }
 
-    private void executeAnalysis(RepoAnalysisContext context, String branch, String username) {
+    private void executeAnalysis(RepoAnalysisContext context, String branch, String username, String registrationId) {
         try {
             sendWsUpdate(username, Map.of(
                     StringConstants.STAGE_KEY, "Fetching repository files",
@@ -134,7 +144,9 @@ public class ProjectAnalysisService {
 
             String targetBranch = (branch == null || branch.isBlank()) ? null : branch.trim();
 
-            List<FileData> files = bitbucketService.getAllRepositoryFiles(context.repoFullName(), targetBranch, username);
+            List<FileData> files = sourceControlServiceRouter
+                    .resolve(registrationId)
+                    .getAllRepositoryFiles(context.repoFullName(), targetBranch, username);
 
             if (files.isEmpty()) {
                 updateFeedbackAsFailed(context.feedbackId(), "No code files found in repository");

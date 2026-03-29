@@ -38,8 +38,9 @@ export async function getActiveWebhookToken() {
     return handleResponse(response, 'failed to load webhook token');
 }
 
-export function getWebhookUrl(token) {
-    return `${BASE_URL}/webhook/bitbucket/${token}`;
+export function getWebhookUrl(token, provider = 'bitbucket') {
+    const normalizedProvider = provider === 'github' ? 'github' : 'bitbucket';
+    return `${BASE_URL}/webhook/${normalizedProvider}/${token}`;
 }
 
 export function isValidWebhookToken(token) {

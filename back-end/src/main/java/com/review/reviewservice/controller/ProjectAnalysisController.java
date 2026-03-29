@@ -2,13 +2,14 @@ package com.review.reviewservice.controller;
 
 import com.review.reviewservice.exceptions.CodeReviewServiceException;
 import com.review.reviewservice.model.entity.RepositoryEntity;
-import com.review.reviewservice.service.bitbucket.BitbucketService;
 import com.review.reviewservice.service.review.ProjectAnalysisService;
 import com.review.reviewservice.service.RepositoryService;
+import com.review.reviewservice.service.scm.SourceControlServiceRouter;
 import com.review.reviewservice.util.AuthenticationHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
@@ -23,7 +24,7 @@ import java.util.Map;
 public class ProjectAnalysisController {
 
     private final ProjectAnalysisService projectAnalysisService;
-    private final BitbucketService bitbucketService;
+    private final SourceControlServiceRouter sourceControlServiceRouter;
     private final RepositoryService repositoryService;
     private final AuthenticationHelper authHelper;
 
@@ -33,10 +34,12 @@ public class ProjectAnalysisController {
             @RequestParam(required = false) String branch,
             @RequestParam(required = false) String ai,
             @RequestParam(required = false) String model,
+            Authentication authentication,
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
         String username = authHelper.getCurrentUsername(oauthUser);
-        projectAnalysisService.analyzeProjectAsync(repoId, branch, username, ai, model);
+        String registrationId = authHelper.getCurrentRegistrationId(authentication, oauthUser);
+        projectAnalysisService.analyzeProjectAsync(repoId, branch, username, ai, model, registrationId);
 
         return ResponseEntity.accepted().body(Map.of(
                 "message", "Project analysis started",
@@ -48,15 +51,19 @@ public class ProjectAnalysisController {
     @GetMapping("/{repoId}/branches")
     public ResponseEntity<List<String>> getRepositoryBranches(
             @PathVariable Long repoId,
+            Authentication authentication,
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
         String username = authHelper.getCurrentUsername(oauthUser);
+        String registrationId = authHelper.getCurrentRegistrationId(authentication, oauthUser);
 
         try {
             RepositoryEntity repository = repositoryService.getRepositoryEntityById(repoId, username);
             String repoFullName = repository.getFullName();
 
-            List<String> branches = bitbucketService.getRepositoryBranches(repoFullName, username);
+            List<String> branches = sourceControlServiceRouter
+                    .resolve(registrationId)
+                    .getRepositoryBranches(repoFullName, username);
 
             return ResponseEntity.ok(branches);
 

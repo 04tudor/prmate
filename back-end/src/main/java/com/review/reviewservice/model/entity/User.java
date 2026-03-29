@@ -20,7 +20,7 @@ public class User {
     @Column(nullable = false, unique = true)
     private String username;
 
-    @Column(name = "bitbucket_uuid", unique = true, nullable = false)
+    @Column(name = "bitbucket_uuid", unique = true)
     private String bitbucketUuid;
 
     @Column(unique = true)
@@ -54,4 +54,7 @@ public class User {
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<Suggestion> suggestions = new HashSet<>();
+
+    @Column(name = "github_uuid", unique = true)
+    private String githubUuid;
 }

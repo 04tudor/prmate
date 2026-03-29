@@ -7,7 +7,9 @@ public final class RequestLoggingConstants {
     public static final Set<String> EXCLUDED_PATH_PREFIXES = Set.of(
             "/actuator",
             "/audit",
-            "/ws-feedback"
+            "/ws-feedback",
+            "/user",
+            "/feedbacks"
     );
     public static final int MAX_BODY_SIZE = 500_000; // 500KB in loc de 50KB
 

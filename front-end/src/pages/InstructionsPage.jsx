@@ -4,7 +4,7 @@ import {  Link } from 'react-router-dom';
 import { FaInfoCircle, FaLink, FaCheck, FaSave } from 'react-icons/fa';
 import { getUserInfo} from '../api/user';
 import { useTheme } from '../contexts/ThemeContext';
-import {getActiveWebhookToken} from "../api/webhook";
+import {getActiveWebhookToken, getWebhookUrl} from "../api/webhook";
 import Footer from "../components/Footer";
 import AppLayout from "../components/AppLayout";
 
@@ -63,9 +63,9 @@ export default function InstructionsPage() {
 
 
   // Handle URL copy
-  const handleCopyUrl = async () => {
+  const handleCopyUrl = async (provider) => {
     if (webhookToken) {
-      const url = `https://prmate.dev/api/webhook/bitbucket/${webhookToken}`;
+      const url = getWebhookUrl(webhookToken, provider);
       try {
         await navigator.clipboard.writeText(url);
         setIsCopied(true);
@@ -137,20 +137,20 @@ export default function InstructionsPage() {
                 <ol className="list-decimal pl-5 space-y-2 text-sm">
                   <li className="flex items-start">
                     <FaInfoCircle className={`w-4 h-4 mr-2 ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'} mt-0.5 flex-shrink-0`} />
-                    <span className={theme === 'light' ? 'text-black' : 'text-white'}>In Bitbucket, go to <strong className={theme === 'light' ? 'text-blue-600' : 'text-purple-300'}>Repository Settings → Webhooks</strong>.</span>
+                    <span className={theme === 'light' ? 'text-black' : 'text-white'}>In Bitbucket or GitHub, open repository webhook settings.</span>
                   </li>
                   <li className="flex items-start relative">
                     <FaLink className={`w-4 h-4 mr-2 ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'} mt-0.5 flex-shrink-0`} />
                     <span className={theme === 'light' ? 'text-black' : 'text-white'}>
-                    <strong className={theme === 'light' ? 'text-blue-600' : 'text-purple-300'}>Add a new webhook with URL:</strong>{" "}
+                    <strong className={theme === 'light' ? 'text-blue-600' : 'text-purple-300'}>Bitbucket URL:</strong>{" "}
                       {webhookToken ? (
                           <span className="relative">
                         <code
                             className={`${theme === 'light' ? 'bg-gray-200 text-black' : 'bg-black/90 text-white'} px-1.5 py-0.5 rounded cursor-pointer hover:${theme === 'light' ? 'bg-gray-300' : 'bg-black/70'} break-all`}
-                            onClick={handleCopyUrl}
+                            onClick={() => handleCopyUrl('bitbucket')}
                             title="Click to copy"
                         >
-                          https://prmate.dev/api/webhook/bitbucket/{webhookToken}
+                          {getWebhookUrl(webhookToken, 'bitbucket')}
                         </code>
                             {isCopied && (
                                 <span className={`text-xs ${theme === 'light' ? 'text-blue-600 bg-blue-100' : 'text-white bg-purple-900'} font-semibold ml-2 px-1 rounded`}>
@@ -168,13 +168,30 @@ export default function InstructionsPage() {
                       )}
                   </span>
                   </li>
-                  <li className="flex items-start">
-                    <FaCheck className={`w-4 h-4 mr-2 ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'} mt-0.5 flex-shrink-0`} />
-                    <span className={theme === 'light' ? 'text-black' : 'text-white'}>Select <strong className={theme === 'light' ? 'text-blue-600' : 'text-purple-300'}>Pull Request events</strong> (created, updated).</span>
+                  <li className="flex items-start relative">
+                    <FaLink className={`w-4 h-4 mr-2 ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'} mt-0.5 flex-shrink-0`} />
+                    <span className={theme === 'light' ? 'text-black' : 'text-white'}>
+                    <strong className={theme === 'light' ? 'text-blue-600' : 'text-purple-300'}>GitHub URL:</strong>{" "}
+                      {webhookToken ? (
+                          <code
+                              className={`${theme === 'light' ? 'bg-gray-200 text-black' : 'bg-black/90 text-white'} px-1.5 py-0.5 rounded cursor-pointer hover:${theme === 'light' ? 'bg-gray-300' : 'bg-black/70'} break-all`}
+                              onClick={() => handleCopyUrl('github')}
+                              title="Click to copy"
+                          >
+                            {getWebhookUrl(webhookToken, 'github')}
+                          </code>
+                      ) : (
+                          <span className={theme === 'light' ? 'text-red-600' : 'text-red-400'}>Webhook inactive.</span>
+                      )}
+                  </span>
                   </li>
                   <li className="flex items-start">
                     <FaCheck className={`w-4 h-4 mr-2 ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'} mt-0.5 flex-shrink-0`} />
-                    <span className={theme === 'light' ? 'text-black' : 'text-white'}>Select <strong className={theme === 'light' ? 'text-blue-600' : 'text-purple-300'}>Push events</strong> (Optional).</span>
+                    <span className={theme === 'light' ? 'text-black' : 'text-white'}>Enable pull request events (Bitbucket: created/updated, GitHub: opened/reopened/synchronize).</span>
+                  </li>
+                  <li className="flex items-start">
+                    <FaCheck className={`w-4 h-4 mr-2 ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'} mt-0.5 flex-shrink-0`} />
+                    <span className={theme === 'light' ? 'text-black' : 'text-white'}>Enable push events (optional).</span>
                   </li>
                   <li className="flex items-start">
                     <FaSave className={`w-4 h-4 mr-2 ${theme === 'light' ? 'text-blue-400' : 'text-purple-400'} mt-0.5 flex-shrink-0`} />

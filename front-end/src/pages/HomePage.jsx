@@ -81,12 +81,12 @@ export default function HomePage() {
     },
     {
       title: "Every PR Reviewed in Seconds",
-      description: "Connect your Bitbucket repos once. PRmate automatically reviews every pull request the moment it's opened.",
+      description: "Connect your Bitbucket or Github repos once. PRmate automatically reviews every pull request the moment it's opened.",
       active: activeSection === 1
     },
     {
       title: "Pay Only for What You Use",
-      description: "Just ~$1 per feedback. No subscriptions, no hidden fees — affordable AI reviews that scale with you.",
+      description: "Just ~$0.1 per feedback. No subscriptions, no hidden fees — affordable AI reviews that scale with you.",
       active: activeSection === 2
     }
   ];
@@ -94,7 +94,7 @@ export default function HomePage() {
   const stats = [
     { value: "3", label: "AI Providers" },
     { value: "~30s", label: "Avg Review Time" },
-    { value: "~$1", label: "Per Feedback" },
+    { value: "~$0.1", label: "Per Feedback" },
     { value: "24/7", label: "Automated Reviews" },
   ];
 
@@ -132,7 +132,7 @@ export default function HomePage() {
     {
       icon: Zap,
       title: "Low Cost Reviews",
-      description: "Pay only ~$1 per feedback. Affordable AI-powered reviews that scale with your usage.",
+      description: "Pay only ~$0.1 per feedback. Affordable AI-powered reviews that scale with your usage.",
       bgColor: theme === 'light' ? 'bg-blue-100/30' : 'bg-emerald-900/30'
     }
   ];
@@ -205,7 +205,7 @@ export default function HomePage() {
                 </div>
             ) : (
                 <Link to="/login" className={`px-8 py-3 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 text-white hover:bg-purple-500'} rounded-full transition-all font-medium no-underline`}>
-                  Connect Bitbucket
+                  Connect
                 </Link>
             )}
           </div>
@@ -258,7 +258,7 @@ export default function HomePage() {
                   </div>
               ) : (
                   <Link to="/login" onClick={toggleMenu} className={`w-full px-8 py-4 ${theme === 'light' ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 text-white hover:bg-purple-500'} rounded-full transition-all text-center font-medium no-underline`}>
-                    Connect Bitbucket
+                    Connect
                   </Link>
               )}
             </div>
@@ -362,7 +362,7 @@ export default function HomePage() {
               Ship faster. Merge with confidence.
             </h2>
             <p className={`relative text-base sm:text-lg mb-8 ${theme === 'light' ? 'text-black/70' : 'text-white/70'}`}>
-              Connect your Bitbucket workspace in under two minutes and get your first AI-reviewed PR today.
+              Connect your Bitbucket or Github workspace in under two minutes and get your first AI-reviewed PR today.
             </p>
             <Link
                 to="/login"

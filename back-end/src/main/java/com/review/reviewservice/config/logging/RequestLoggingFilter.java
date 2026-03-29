@@ -5,14 +5,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.constants.RequestLoggingConstants;
 import com.review.reviewservice.model.entity.RequestAudit;
-import com.review.reviewservice.model.repository.RequestAuditRepository;
+import com.review.reviewservice.service.AsyncAuditService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -30,7 +29,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class RequestLoggingFilter extends OncePerRequestFilter {
 
-    private final RequestAuditRepository repository;
+    private final AsyncAuditService asyncAuditService;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -93,7 +92,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        saveAuditAsync(audit);
+        asyncAuditService.saveAuditAsync(audit);
     }
 
 
@@ -285,15 +284,6 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
             return request.getRemoteAddr();
         } catch (Exception e) {
             return "unknown";
-        }
-    }
-
-    @Async("auditExecutor")
-    public void saveAuditAsync(RequestAudit audit) {
-        try {
-            repository.save(audit);
-        } catch (Exception e) {
-            log.error("Failed to save audit log asynchronously", e);
         }
     }
 }

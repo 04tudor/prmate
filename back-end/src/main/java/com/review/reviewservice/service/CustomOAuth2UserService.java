@@ -1,5 +1,6 @@
 package com.review.reviewservice.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.review.reviewservice.model.entity.AiModel;
 import com.review.reviewservice.model.entity.Role;
 import com.review.reviewservice.model.entity.User;
@@ -7,6 +8,7 @@ import com.review.reviewservice.model.repository.AiModelRepository;
 import com.review.reviewservice.model.repository.RoleRepository;
 import com.review.reviewservice.model.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.*;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
@@ -17,8 +19,10 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -53,52 +57,107 @@ public class CustomOAuth2UserService
         OAuth2User oauthUser =
                 new DefaultOAuth2UserService().loadUser(userRequest);
 
-        String username = oauthUser.getAttribute("username");
-        if (username == null) {
-            throw new OAuth2AuthenticationException(
-                    "Username not found in Bitbucket response");
+        final String registrationId = userRequest.getClientRegistration().getRegistrationId();
+        final String username;
+        final String email;
+        final String uuid;
+        final String name;
+        final String avatarUrl;
+        final String usernameAttributeKey;
+
+        if ("bitbucket-login".equals(registrationId)) {
+            username = oauthUser.getAttribute("username");
+            email = emailFetcherService.fetchPrimaryEmail(userRequest.getAccessToken().getTokenValue());
+            uuid = oauthUser.getAttribute("uuid");
+            name = oauthUser.getAttribute("display_name");
+            avatarUrl = extractAvatarUrl(oauthUser);
+            usernameAttributeKey = "username";
+        } else if ("github-login".equals(registrationId)) {
+            username = oauthUser.getAttribute("login");
+            Object idObj = oauthUser.getAttribute("id");
+            uuid = idObj != null ? String.valueOf(idObj) : null;
+            name = oauthUser.getAttribute("name");
+            avatarUrl = oauthUser.getAttribute("avatar_url");
+            usernameAttributeKey = "login";
+
+            String githubEmail = oauthUser.getAttribute("email");
+
+            if (githubEmail == null || githubEmail.isEmpty()) {
+                githubEmail = fetchGithubPrimaryEmail(
+                        userRequest.getAccessToken().getTokenValue()
+                );
+            }
+
+            if (githubEmail == null || githubEmail.isEmpty()) {
+                githubEmail = username + "@github.local";
+                log.warn("Could not fetch GitHub email for {}, using fallback", username);
+            }
+
+            email = githubEmail;
+        }else {
+            throw new OAuth2AuthenticationException("Unsupported OAuth2 provider: " + registrationId);
         }
 
-        User appUser = userRepository.findByUsername(username)
-                .orElseGet(() ->
-                        createNewUser(
-                                oauthUser,
-                                username,
-                                userRequest.getAccessToken().getTokenValue()
-                        )
-                );
+        if (username == null) {
+            throw new OAuth2AuthenticationException(
+                    "Username not found in OAuth2 response");
+        }
 
+        User appUser = null;
+        if ("bitbucket-login".equals(registrationId)) {
+            if (uuid != null) {
+                appUser = userRepository.findByBitbucketUuid(uuid).orElse(null);
+            }
+        } else if ("github-login".equals(registrationId)) {
+            if (uuid != null) {
+                appUser = userRepository.findByGithubUuid(uuid).orElse(null);
+            }
+        }
+        if (appUser == null) {
+            log.info("User not found by provider UUID. Creating new user: {}", username);
+            appUser = createNewUser(
+                username, email, uuid, name, avatarUrl, registrationId
+            );
+        } else {
+            log.info("User found by provider UUID: username={}, githubUuid={}, bitbucketUuid={}", appUser.getUsername(), appUser.getGithubUuid(), appUser.getBitbucketUuid());
+        }
 
+        boolean updated = false;
+        if ("bitbucket-login".equals(registrationId) && (appUser.getBitbucketUuid() == null || appUser.getBitbucketUuid().isEmpty())) {
+            appUser.setBitbucketUuid(uuid);
+            updated = true;
+        } else if ("github-login".equals(registrationId) && (appUser.getGithubUuid() == null || appUser.getGithubUuid().isEmpty())) {
+            appUser.setGithubUuid(uuid);
+            updated = true;
+        }
+        if (updated) {
+            userRepository.save(appUser);
+        }
 
-        return buildOAuth2User(appUser, oauthUser.getAttributes());
+        return buildOAuth2User(appUser, oauthUser.getAttributes(), usernameAttributeKey);
     }
 
     public OAuth2User buildOAuth2User(
             User appUser,
-            Map<String, Object> attributes) {
+            Map<String, Object> attributes,
+            String usernameAttributeKey) {
 
         Set<GrantedAuthority> authorities =
                 appUser.getRoles().stream()
                         .map(r -> new SimpleGrantedAuthority(r.getName()))
                         .collect(Collectors.toSet());
 
-        return new DefaultOAuth2User(authorities, attributes, "username");
+        return new DefaultOAuth2User(authorities, attributes, usernameAttributeKey);
     }
 
-    /**
-     * Tokenul este folosit STRICT la creare user (email API)
-     */
     private User createNewUser(
-            OAuth2User oauthUser,
             String username,
-            String accessToken) {
-
-        String email =
-                emailFetcherService.fetchPrimaryEmail(accessToken);
-
-        String uuid = oauthUser.getAttribute("uuid");
-        String name = oauthUser.getAttribute("display_name");
-        String avatarUrl = extractAvatarUrl(oauthUser);
+            String email,
+            String uuid,
+            String name,
+            String avatarUrl,
+            String registrationId) {
+        log.info("Creating new user: username={}, email={}, uuid={}, name={}, avatarUrl={}, registrationId={}", username, email, uuid, name, avatarUrl, registrationId);
 
         Role defaultRole = roleRepository.findByName("ROLE_USER")
                 .orElseThrow(() ->
@@ -110,14 +169,19 @@ public class CustomOAuth2UserService
 
         User user = new User();
         user.setUsername(username);
-        user.setBitbucketUuid(uuid);
         user.setEmail(email);
         user.setName(name);
         user.setAvatar(avatarUrl);
         user.setEnabled(true);
         user.getRoles().add(defaultRole);
         user.setPreferredAiModel(defaultAiModel);
-
+        if (uuid != null) {
+            if ("github-login".equals(registrationId)) {
+                user.setGithubUuid(uuid);
+            } else if ("bitbucket-login".equals(registrationId)) {
+                user.setBitbucketUuid(uuid);
+            }
+        }
         userRepository.save(user);
 
         return user;
@@ -130,6 +194,37 @@ public class CustomOAuth2UserService
             if (avatar instanceof Map<?, ?> av) {
                 return (String) av.get("href");
             }
+        }
+        return null;
+    }
+
+    private String fetchGithubPrimaryEmail(String accessToken) {
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(accessToken);
+            headers.set("X-GitHub-Api-Version", "2022-11-28");
+            headers.setAccept(List.of(MediaType.parseMediaType("application/vnd.github+json")));
+
+            HttpEntity<Void> request = new HttpEntity<>(headers);
+            ResponseEntity<JsonNode> response = restTemplate.exchange(
+                    "https://api.github.com/user/emails",
+                    HttpMethod.GET,
+                    request,
+                    JsonNode.class
+            );
+
+            if (response.getBody() != null) {
+                for (JsonNode emailNode : response.getBody()) {
+                    boolean primary = emailNode.path("primary").asBoolean(false);
+                    boolean verified = emailNode.path("verified").asBoolean(false);
+                    if (primary && verified) {
+                        return emailNode.path("email").asText(null);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Could not fetch GitHub emails: {}", e.getMessage());
         }
         return null;
     }
