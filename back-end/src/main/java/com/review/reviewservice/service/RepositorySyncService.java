@@ -3,6 +3,7 @@ package com.review.reviewservice.service;
 
 import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.RepositoryPermissionDto;
+import com.review.reviewservice.exceptions.BitbucketPermissionsUnavailableException;
 import com.review.reviewservice.model.entity.AiModel;
 import com.review.reviewservice.model.entity.RepositoryEntity;
 import com.review.reviewservice.model.entity.User;
@@ -40,8 +41,13 @@ public class RepositorySyncService {
         String username = user.getUsername();
         SourceControlService sourceControlService = sourceControlServiceRouter.resolve(registrationId);
 
-        List<RepositoryPermissionDto> bitbucketRepos =
-                sourceControlService.getUserRepositoryPermissions(username);
+        List<RepositoryPermissionDto> bitbucketRepos;
+        try {
+            bitbucketRepos = sourceControlService.getUserRepositoryPermissions(username);
+        } catch (BitbucketPermissionsUnavailableException e) {
+            log.warn("Skipping repository sync for user {} because Bitbucket permissions are unavailable: {}", username, e.getMessage());
+            return;
+        }
 
         Set<String> bitbucketFullNames = bitbucketRepos.stream()
                 .map(RepositoryPermissionDto::fullName)

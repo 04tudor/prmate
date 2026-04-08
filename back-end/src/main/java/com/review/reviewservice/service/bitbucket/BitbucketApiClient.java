@@ -77,7 +77,6 @@ public class BitbucketApiClient {
             HttpEntity<String> request = new HttpEntity<>(jsonBody, headers);
 
             restTemplate.exchange(url, HttpMethod.POST, request, String.class);
-            log.debug("Successfully posted to Bitbucket API: {}", url);
         } catch (Exception e) {
             log.error("Error posting to Bitbucket API {}: {}", url, e.getMessage(), e);
             throw new RuntimeException("Bitbucket API POST failed", e);

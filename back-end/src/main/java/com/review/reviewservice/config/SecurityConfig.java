@@ -71,7 +71,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,"/terms/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/suggestions/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-
+//                        .requestMatchers(HttpMethod.POST, "/invitations/send").permitAll()
                         .requestMatchers("/webhook/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/webhook/**").permitAll()
 

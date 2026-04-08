@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 import { useFeedbacks } from '../hooks/UseFeedbacks';
 import { FeedbackCard } from '../components/FeedbackCard';
@@ -20,14 +20,17 @@ export default function DashboardPage() {
     const [popup, setPopup] = useState({ visible: false, stage: null, prId: null });
     const [collapsedFeedbacks, setCollapsedFeedbacks] = useState({});
     const [retryingFeedbacks, setRetryingFeedbacks] = useState(new Set());
+    const [feedbackDetails, setFeedbackDetails] = useState({});
 
     const { theme, setTheme } = useTheme();
     const navigate = useNavigate();
     const didFetchRef = useRef(false);
+    const fetchedIdsRef = useRef(new Set());
 
     const {
         feedbacks,
         allRepositories,
+        allAuthors,
         loading,
         error,
         currentPage,
@@ -46,20 +49,16 @@ export default function DashboardPage() {
         previousPage,
         changePageSize,
         updateFilters,
-        getCurrentRepoAuthors,
         getGroupedFeedbacks,
         setError,
+        fetchFeedbackDetails,
     } = useFeedbacks();
 
     const availableRepos = useMemo(() => ['all', ...allRepositories], [allRepositories]);
 
-    const currentRepoAuthors = useMemo(() => {
-        const authors = getCurrentRepoAuthors();
-        return authors.filter(a => a && a !== 'Unknown' && a.trim() !== '');
-    }, [getCurrentRepoAuthors]);
 
     const prAndPushFeedbacks = useMemo(
-        () => feedbacks.filter(fb => !fb.isProjectAnalysis() && !fb.isProjectAudit()),
+        () => feedbacks.filter(fb => fb.feedbackType !== 'PROJECT_ANALYSIS' && fb.feedbackType !== 'PROJECT_AUDIT'),
         [feedbacks]
     );
 
@@ -67,7 +66,7 @@ export default function DashboardPage() {
         const allGrouped = getGroupedFeedbacks();
         return Object.fromEntries(
             Object.entries(allGrouped)
-                .map(([repo, items]) => [repo, items.filter(fb => !fb.isProjectAnalysis() && !fb.isProjectAudit())])
+                .map(([repo, items]) => [repo, items.filter(fb => fb.feedbackType !== 'PROJECT_ANALYSIS' && fb.feedbackType !== 'PROJECT_AUDIT')])
                 .filter(([, items]) => items.length > 0)
         );
     }, [getGroupedFeedbacks]);
@@ -167,6 +166,24 @@ export default function DashboardPage() {
         }
     };
 
+    const handleExpand = useCallback(async (feedbackId) => {
+        setCollapsedFeedbacks(prev => {
+            const isCurrentlyCollapsed = prev[feedbackId] ?? true;
+            if (isCurrentlyCollapsed && !feedbackDetails[feedbackId]) {
+                // Previne fetch-ul dublu pentru același id
+                if (!fetchedIdsRef.current.has(feedbackId)) {
+                    fetchedIdsRef.current.add(feedbackId);
+                    fetchFeedbackDetails(feedbackId).then(details => {
+                        if (details) {
+                            setFeedbackDetails(prev => ({ ...prev, [feedbackId]: details }));
+                        }
+                    });
+                }
+            }
+            return { ...prev, [feedbackId]: !isCurrentlyCollapsed };
+        });
+    }, [fetchFeedbackDetails, feedbackDetails]);
+
     if (loading) {
         return (
             <div className={`min-h-screen flex items-center justify-center
@@ -241,8 +258,6 @@ export default function DashboardPage() {
 
                 <main className="relative z-40 px-4 sm:px-6 py-6 flex-grow max-w-7xl mx-auto w-full">
 
-
-
                 {/* Filters */}
                 <FeedbackFilters
                     theme={theme}
@@ -251,7 +266,7 @@ export default function DashboardPage() {
                     selectedType={selectedType}
                     searchId={searchId}
                     availableRepos={availableRepos}
-                    availableAuthors={currentRepoAuthors}
+                    availableAuthors={allAuthors}
                     onFilterChange={updateFilters}
                 />
 
@@ -282,15 +297,15 @@ export default function DashboardPage() {
                         ) : (
                             Object.entries(grouped).map(([repo, items]) => (
                                 <div key={repo} className="mb-8">
-                                    <h3 className="text-xl font-bold mb-4 text-indigo-400">{repo}</h3>
+                                    <h3 className="text-xl font-bold mb-4 text-indigo-400">{repo === 'all' ? 'All repositories' : repo}</h3>
                                     <div className="space-y-4">
                                         {items.map((fb) => (
                                             <FeedbackCard
                                                 key={fb.id}
-                                                feedback={fb}
+                                                feedback={feedbackDetails[fb.id] ? feedbackDetails[fb.id] : fb}
                                                 theme={theme}
                                                 isCollapsed={collapsedFeedbacks[fb.id] ?? true}
-                                                onToggleCollapse={toggleCollapse}
+                                                onToggleCollapse={() => handleExpand(fb.id)}
                                                 isRetrying={retryingFeedbacks.has(fb.id)}
                                                 onRetry={handleRetryFeedback}
                                             />

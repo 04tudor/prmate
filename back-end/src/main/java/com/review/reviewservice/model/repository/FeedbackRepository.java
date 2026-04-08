@@ -14,6 +14,8 @@ import java.util.List;
 @Repository
 public interface FeedbackRepository extends JpaRepository<Feedback, Long>, JpaSpecificationExecutor<Feedback> {
 
+    List<Feedback> findByPrAuthorUuid(String prAuthorUuid);
+
     boolean existsByPrIdAndRepoFullNameAndReviewedByUsernameAndStatus(Long prId, String repoFullName, String reviewedByUsername, FeedbackStatus status);
 
     void deleteByPrIdAndRepoFullNameAndReviewedByUsernameAndStatus(Long prId, String repoFullName, String reviewedByUsername, FeedbackStatus status);

@@ -19,6 +19,7 @@ const AuditLogs = lazy(() => import('../pages/AuditLogs'));
 const AdminPage = lazy(() => import('../pages/AdminPage'));
 const AiPromptPage = lazy(() => import('../pages/AiPromptPage'));
 
+// const InvitePage = lazy(() => import('../pages/InvitePage'));
 function PageLoader() {
     return (
         <div className="fixed inset-0 bg-black text-white flex items-center justify-center">
@@ -41,6 +42,17 @@ function AuthenticatedLayout() {
 function AppRoutes() {
     const { isAuthenticated, loading } = useAuth();
 
+    // const showSuccessToast = (message) => {
+    //     alert(message);
+    // };
+    //
+    // const handleLoginWithInvite = ({ mode, inviteToken }) => {
+    //     if (mode === 'signup') {
+    //         window.location.href = `/login?mode=signup&invite=${inviteToken}`;
+    //     } else {
+    //         window.location.href = `/login?mode=login&invite=${inviteToken}`;
+    //     }
+    // };
     if (loading) {
         return <PageLoader />;
     }
@@ -53,7 +65,18 @@ function AppRoutes() {
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/terms" element={<TermsPage />} />
                     <Route path="/privacy" element={<PrivacyPolicyPage />} />
-
+                    {/*<Route*/}
+                    {/*    path="/invite"*/}
+                    {/*    element={*/}
+                    {/*        <InvitePage*/}
+                    {/*            theme="dark"*/}
+                    {/*            user={user}*/}
+                    {/*            onLogin={handleLoginWithInvite}*/}
+                    {/*            onError={showErrorToast}*/}
+                    {/*            onSuccess={showSuccessToast}*/}
+                    {/*        />*/}
+                    {/*    }*/}
+                    {/*/>*/}
                     <Route element={<AuthenticatedLayout />}>
                         <Route
                             path="/dashboard"

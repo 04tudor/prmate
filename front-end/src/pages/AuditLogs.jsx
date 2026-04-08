@@ -199,6 +199,7 @@ export default function AuditLogs() {
             case 'POST': return theme === 'light' ? 'text-green-600' : 'text-green-400';
             case 'PUT': return theme === 'light' ? 'text-yellow-600' : 'text-yellow-400';
             case 'DELETE': return theme === 'light' ? 'text-red-600' : 'text-red-400';
+            case 'ERROR': return theme === 'light' ? 'text-red-700' : 'text-red-400';
             default: return theme === 'light' ? 'text-gray-600' : 'text-gray-400';
         }
     };
@@ -606,6 +607,7 @@ export default function AuditLogs() {
                                     <option value="POST">POST</option>
                                     <option value="PUT">PUT</option>
                                     <option value="DELETE">DELETE</option>
+                                    <option value="ERROR">ERROR</option>
                                 </select>
                             </div>
                             <div>

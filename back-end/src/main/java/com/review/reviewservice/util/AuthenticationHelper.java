@@ -40,4 +40,19 @@ public class AuthenticationHelper {
 
         return "bitbucket-login";
     }
+
+    public String getCurrentUuid(OAuth2User oauthUser) {
+        if (oauthUser == null) {
+            throw new UnauthorizedException("No authenticated user");
+        }
+        String uuid = oauthUser.getAttribute("uuid");
+        if (uuid != null) {
+            return uuid;
+        }
+        Object githubId = oauthUser.getAttribute("id");
+        if (githubId != null) {
+            return githubId.toString();
+        }
+        throw new BadRequestException("No UUID attribute found for current user.");
+    }
 }

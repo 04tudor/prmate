@@ -59,3 +59,51 @@ function getFilenameFromDisposition(contentDisposition, fallback) {
 
     return fallback;
 }
+
+export async function getFeedbackSummary(page = 0, size = 10, filters = {}) {
+    const params = new URLSearchParams({
+        page: page.toString(),
+        size: size.toString()
+    });
+
+    if (filters.repository && filters.repository !== 'all') {
+        params.append('repository', filters.repository);
+    }
+    if (filters.author) {
+        params.append('author', filters.author);
+    }
+    if (filters.type && filters.type !== 'all') {
+        params.append('type', filters.type);
+    }
+    if (filters.prId) {
+        params.append('prId', filters.prId);
+    }
+
+    const response = await fetch(
+        `${BASE_URL}/feedbacks?${params}`,
+        {
+            credentials: 'include'
+        }
+    );
+    return handleResponse(response, 'failed to load feedback summary');
+}
+
+export async function getFeedbackDetails(id) {
+    const response = await fetch(
+        `${BASE_URL}/feedbacks/${id}`,
+        {
+            credentials: 'include'
+        }
+    );
+    return handleResponse(response, `failed to load feedback details for #${id}`);
+}
+
+export async function getAllFeedbacksMetadata() {
+    const response = await fetch(
+        `${BASE_URL}/feedbacks/metadata`,
+        {
+            credentials: 'include'
+        }
+    );
+    return handleResponse(response, 'failed to load user Feedback Metadata');
+}

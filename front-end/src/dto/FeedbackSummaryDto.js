@@ -21,23 +21,19 @@ export class RepositoryDetailsDto {
         this.lastSyncedAt = data.lastSyncedAt ? new Date(data.lastSyncedAt) : null;
     }
 }
-
-export class FeedbackDto {
+export class FeedbackSummaryDto {
     constructor(data = {}) {
         this.id = data.id || null;
-        this.repository = data.repository ? new RepositoryDetailsDto(data.repository) : null;
+        this.repoFullName = data.repoFullName || 'Unknown Repository';
         this.prId = data.prId || null;
         this.commitHash = data.commitHash || null;
-        this.comment = data.comment || '';
         this.model = data.model || '';
         this.createdAt = data.createdAt ? new Date(data.createdAt) : new Date();
-        this.prAuthorUuid = data.prAuthorUuid || '';
         this.prAuthorUsername = data.prAuthorUsername || 'Unknown';
         this.reviewedByUsername = data.reviewedByUsername || '';
         this.rate = data.rate || 0;
-        this.cost = data.cost || 0;
-        this.status = data.status || FeedbackStatus.PROCESSING;
-        this.feedbackType = data.feedbackType || FeedbackType.PR_REVIEW;
+        this.status = data.status || 'PROCESSING';
+        this.feedbackType = data.feedbackType || 'PR_REVIEW';
     }
 
     isProjectAnalysis() {
@@ -64,7 +60,7 @@ export class FeedbackDto {
         return this.createdAt.toLocaleDateString(locale);
     }
     getAiModel() {
-        return this.model || 'Unknown Model';
+        return this.model?.trim() || '';
     }
 
     getFormattedTime(locale = 'ro-RO') {
@@ -110,14 +106,14 @@ export class FeedbackDto {
     }
 
     static fromApiResponse(data) {
-        return new FeedbackDto(data);
+        return new FeedbackSummaryDto(data);
     }
 
     static fromApiResponseArray(dataArray) {
         if (!Array.isArray(dataArray)) {
             return [];
         }
-        return dataArray.map(data => FeedbackDto.fromApiResponse(data));
+        return dataArray.map(data => FeedbackSummaryDto.fromApiResponse(data));
     }
 
     static removeDuplicates(feedbacks) {
@@ -149,7 +145,7 @@ export class FeedbackDto {
         }, {});
 
         Object.keys(grouped).forEach(repo => {
-            grouped[repo] = FeedbackDto.sortByDate(grouped[repo]);
+            grouped[repo] = FeedbackSummaryDto.sortByDate(grouped[repo]);
         });
 
         return Object.fromEntries(
@@ -177,11 +173,11 @@ export class FeedbackDto {
 
     static getAuthorsForRepository(feedbacks, repositoryName) {
         if (repositoryName === 'all') {
-            return FeedbackDto.getUniqueAuthors(feedbacks);
+            return FeedbackSummaryDto.getUniqueAuthors(feedbacks);
         }
         const repoFeedbacks = feedbacks.filter(fb => fb.getRepositoryName() === repositoryName);
-        return FeedbackDto.getUniqueAuthors(repoFeedbacks);
+        return FeedbackSummaryDto.getUniqueAuthors(repoFeedbacks);
     }
 }
 
-export default FeedbackDto;
+export default FeedbackSummaryDto;

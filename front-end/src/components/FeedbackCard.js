@@ -27,8 +27,72 @@ export function FeedbackCard({
         }
     }, [isCollapsed, feedback]);
 
-    const isProjectType = feedback.isProjectAnalysis() || feedback.isProjectAudit();
-    const repoFullName = feedback.repository?.fullName;
+    const isProjectType = feedback.feedbackType === 'PROJECT_ANALYSIS' || feedback.feedbackType === 'PROJECT_AUDIT';
+    const isPush = feedback.feedbackType === 'PUSH_REVIEW';
+    const isPR = feedback.feedbackType === 'PR_REVIEW';
+    const isFailed = feedback.status === 'FAILED';
+    function getFormattedDate() {
+        if (!feedback.createdAt) return '';
+        const date = new Date(feedback.createdAt);
+        return date.toLocaleDateString();
+    }
+    function getFormattedTime() {
+        if (!feedback.createdAt) return '';
+        const date = new Date(feedback.createdAt);
+        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    function getDisplayTitle() {
+        if (isProjectType) return 'Project Feedback';
+        if (isPush) return 'Push Feedback';
+        if (isPR) return 'PR Feedback';
+        return 'Feedback';
+    }
+    function getRepositoryName() {
+        return feedback.repoFullName || (feedback.repository && feedback.repository.fullName) || '';
+    }
+    function getDetailLine() {
+        let line = '';
+        if (feedback.model) line += `Model: ${feedback.model}`;
+        if (feedback.rate !== undefined && feedback.rate !== null) line += (line ? ' | ' : '') + `Rate: ${feedback.rate}`;
+        if (feedback.status) line += (line ? ' | ' : '') + `Status: ${feedback.status}`;
+        return line;
+    }
+    function getSummaryLine() {
+        const prPart = feedback.prId ? `PR #${feedback.prId}` : '';
+        const authorPart = feedback.prAuthorUsername ? `by @${feedback.prAuthorUsername}` : '';
+        let datePart = '';
+        if (feedback.createdAt) {
+            const date = new Date(feedback.createdAt);
+            const day = String(date.getDate()).padStart(2, '0');
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const year = date.getFullYear();
+            const hours = String(date.getHours()).padStart(2, '0');
+            const minutes = String(date.getMinutes()).padStart(2, '0');
+            const seconds = String(date.getSeconds()).padStart(2, '0');
+            datePart = `${day}.${month}.${year}, ${hours}:${minutes}:${seconds}`;
+        }
+        const modelPart = typeof feedback.getAiModel === 'function'
+            ? feedback.getAiModel()
+            : (feedback.model?.trim() || '');
+        return [prPart, authorPart, datePart, modelPart].filter(Boolean).join(' · ');
+    }
+    function getCommitLink() {
+        if (!feedback.commitHash || !repoFullName) return null;
+        const shortHash = feedback.commitHash.substring(0, 7);
+        if (isGithubAuthor) {
+            return {
+                url: `${prBaseUrl}/${repoFullName}/commit/${feedback.commitHash}`,
+                label: `Commit ${shortHash}`
+            };
+        } else {
+            return {
+                url: `${prBaseUrl}/${repoFullName}/commits/${feedback.commitHash}`,
+                label: `Commit ${shortHash}`
+            };
+        }
+    }
+
+    const repoFullName = getRepositoryName();
     const isGithubAuthor = /^\d+$/.test(String(feedback.prAuthorUuid || '').trim());
     const prBaseUrl = isGithubAuthor ? 'https://github.com' : 'https://bitbucket.org';
 
@@ -50,13 +114,13 @@ export function FeedbackCard({
                     {/* Desktop title: date on left */}
                     <span className={`desktop-title font-semibold flex items-center gap-2 ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'}`}>
                         <Calendar size={16} />
-                        {feedback.getFormattedDate()} {feedback.getFormattedTime()}
+                        {getFormattedDate()} {getFormattedTime()}
                     </span>
 
                     {/* Mobile title: PR link before "by @username", fallback to getDisplayTitle */}
                     <div className="mobile-title-container flex flex-col items-start">
                         <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'} flex items-center gap-2`}>
-                            {feedback.isPullRequest() && feedback.prId && repoFullName
+                            {isPR && feedback.prId && repoFullName
                                 ? <>
                                     <a
                                         href={isGithubAuthor
@@ -71,7 +135,27 @@ export function FeedbackCard({
                                     </a>
                                     {' '}by @{feedback.prAuthorUsername}
                                 </>
-                                : feedback.getDisplayTitle()
+                                : isPush && feedback.commitHash && repoFullName
+                                    ? (() => {
+                                        const commit = getCommitLink();
+                                        return commit ? (
+                                            <>
+                                                <a
+                                                    href={commit.url}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="hover:underline"
+                                                    onClick={e => e.stopPropagation()}
+                                                >
+                                                    {commit.label}
+                                                </a>
+                                                {feedback.prAuthorUsername && (
+                                                    <> by @{feedback.prAuthorUsername}</>
+                                                )}
+                                            </>
+                                        ) : getDisplayTitle();
+                                    })()
+                                    : getDisplayTitle()
                             }
                         </span>
                     </div>
@@ -80,18 +164,18 @@ export function FeedbackCard({
                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-2 flex items-center gap-1 ${
                         isProjectType
                             ? theme === 'light' ? 'bg-green-100 text-green-700' : 'bg-green-900/40 text-green-300'
-                            : feedback.isPush()
+                            : isPush
                                 ? theme === 'light' ? 'bg-orange-100 text-orange-700' : 'bg-orange-900/40 text-orange-300'
                                 : theme === 'light' ? 'bg-blue-100 text-blue-700' : 'bg-blue-900/40 text-blue-300'
                     }`}>
             {!isProjectType && (
-                feedback.isPush() ? <GitCommitHorizontal size={14} /> : <GitPullRequest size={14} />
+                isPush ? <GitCommitHorizontal size={14} /> : <GitPullRequest size={14} />
             )}
-                        {isProjectType ? 'Project' : feedback.isPush() ? 'Push' : 'PR'}
+                        {isProjectType ? 'Project' : isPush ? 'Push' : 'PR'}
           </span>
 
                     {/* Status badge for FAILED */}
-                    {feedback.isFailed() && (
+                    {isFailed && (
                         <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-2 ${
                             theme === 'light' ? 'bg-red-100 text-red-700' : 'bg-red-900/40 text-red-300'
                         }`}>
@@ -101,7 +185,7 @@ export function FeedbackCard({
 
                     {/* Repository name */}
                     <span className={`feedback-repo text-sm ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'} ml-2 truncate`}>
-            {feedback.getRepositoryName()}
+            {getRepositoryName()}
           </span>
                     <button
                         onClick={handleExportPdf}
@@ -111,7 +195,7 @@ export function FeedbackCard({
                     >
                         <Download size={16} />
                     </button>
-                    {feedback.isFailed() && !hideRetry && (
+                    {isFailed && !hideRetry && (
                         <button
                             onClick={() => onRetry(feedback.id)}
                             disabled={isRetrying}
@@ -142,13 +226,12 @@ export function FeedbackCard({
                 </div>
             </div>
 
-            {/* Content — maxHeight gestionat exclusiv de useEffect */}
             <div
                 ref={contentRef}
                 className="overflow-hidden transition-all duration-300 ease-in-out"
             >
                 <div className={`text-sm mb-2 mt-3 ${theme === 'light' ? 'text-gray-600' : 'text-gray-400'}`}>
-                    {feedback.getDetailLine()}
+                    {getSummaryLine()}
                 </div>
 
                 <ReactMarkdown

@@ -13,6 +13,8 @@ import java.util.List;
 
 @RequiredArgsConstructor
 public class ChatGptStrategy implements AiProviderStrategy {
+    private static final int DEFAULT_MAX_TOKENS = 4096;
+
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
     private final String apiUrl;
@@ -24,16 +26,9 @@ public class ChatGptStrategy implements AiProviderStrategy {
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(apiKey);
         ObjectNode body = objectMapper.createObjectNode();
-        ArrayNode messages = objectMapper.createArrayNode();
-        messages.add(objectMapper.createObjectNode().put("role", "system").put("content", systemPrompt));
-        for (MessageDto msg : history) {
-            if (msg.content() != null && msg.role() != null) {
-                messages.add(objectMapper.createObjectNode().put("role", msg.role()).put("content", msg.content()));
-            }
-        }
-        body.set("messages", messages);
+        body.set("messages", buildMessages(systemPrompt, history));
         body.put("model", model);
-        body.put("max_tokens", 4096);
+        addTokenLimit(body, model);
         try {
             HttpEntity<String> request = new HttpEntity<>(body.toString(), headers);
             ResponseEntity<String> response = restTemplate.exchange(apiUrl, HttpMethod.POST, request, String.class);
@@ -60,7 +55,7 @@ public class ChatGptStrategy implements AiProviderStrategy {
         }
         body.set("messages", messages);
         body.put("model", model);
-        body.put("max_tokens", 4096);
+        addTokenLimit(body, model);
         try {
             HttpEntity<String> request = new HttpEntity<>(body.toString(), headers);
             ResponseEntity<String> response = restTemplate.exchange(apiUrl, HttpMethod.POST, request, String.class);
@@ -86,5 +81,35 @@ public class ChatGptStrategy implements AiProviderStrategy {
         } catch (Exception e) {
             return "Error extracting response content from ChatGPT";
         }
+    }
+
+    private ArrayNode buildMessages(String systemPrompt, List<MessageDto> history) {
+        ArrayNode messages = objectMapper.createArrayNode();
+        messages.add(objectMapper.createObjectNode().put("role", "system").put("content", systemPrompt));
+        for (MessageDto msg : history) {
+            if (msg.content() != null && msg.role() != null) {
+                messages.add(objectMapper.createObjectNode().put("role", msg.role()).put("content", msg.content()));
+            }
+        }
+        return messages;
+    }
+
+    private void addTokenLimit(ObjectNode body, String model) {
+        if (usesMaxCompletionTokens(model)) {
+            body.put("max_completion_tokens", DEFAULT_MAX_TOKENS);
+            return;
+        }
+        body.put("max_tokens", DEFAULT_MAX_TOKENS);
+    }
+
+    private boolean usesMaxCompletionTokens(String model) {
+        if (model == null) {
+            return false;
+        }
+        String normalizedModel = model.toLowerCase();
+        return normalizedModel.startsWith("gpt-5")
+                || normalizedModel.startsWith("o1")
+                || normalizedModel.startsWith("o3")
+                || normalizedModel.startsWith("o4");
     }
 }

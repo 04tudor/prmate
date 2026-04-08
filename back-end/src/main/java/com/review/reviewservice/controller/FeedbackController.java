@@ -43,9 +43,19 @@ public class FeedbackController {
             @RequestParam(required = false) Long prId) {
 
         String username = authHelper.getCurrentUsername(oauthUser);
+        String userUuid = authHelper.getCurrentUuid(oauthUser);
+
         Map<String, Object> response = feedbackService.getByUserPaginated(
-                username, page, size, repository, author, type, prId);
+                username, userUuid, page, size, repository, author, type, prId);
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<FeedbackDto> getFeedbackDetails(
+            @PathVariable Long id,
+            @AuthenticationPrincipal OAuth2User oauthUser) {
+        FeedbackDto feedback = feedbackService.getFeedbackById(id);
+        return ResponseEntity.ok(feedback);
     }
 
     @GetMapping("/metadata")
@@ -72,8 +82,7 @@ public class FeedbackController {
             @AuthenticationPrincipal OAuth2User oauthUser) {
 
         String username = authHelper.getCurrentUsername(oauthUser);
-        List<FeedbackDto> feedbacks = feedbackService.getByRepositoryAndPrAuthor(
-                repoFullName, username);
+        List<FeedbackDto> feedbacks = feedbackService.getByRepositoryAndPrAuthor(repoFullName, username);
         return ResponseEntity.ok(feedbacks);
     }
 
@@ -145,5 +154,4 @@ public class FeedbackController {
         }
         return value.replaceAll("[^a-zA-Z0-9._-]", "-");
     }
-
 }

@@ -39,10 +39,8 @@ public class BitbucketFileService {
             );
 
             String diff = apiClient.get(diffUrl, username);
-            log.debug("Received diff with {} characters", diff.length());
 
             Map<String, Map<Integer, Integer>> fileMappings = parseDiffLineMappings(diff);
-            log.info("Parsed diff mappings for {} files", fileMappings.size());
 
             String diffstatUrl = String.format(
                     "%s/repositories/%s/pullrequests/%d/diffstat",
@@ -60,13 +58,10 @@ public class BitbucketFileService {
 
                 if (mapping != null && !mapping.isEmpty()) {
                     file.setFileLineToDiffLine(mapping);
-                    log.debug("Added {} line mappings for file: {}", mapping.size(), file.getPath());
                 } else {
-                    log.debug("No diff mapping found for file: {}", file.getPath());
                 }
             }
 
-            log.info("Successfully fetched {} files with diff mappings", files.size());
             return files;
 
         } catch (Exception e) {
@@ -116,7 +111,6 @@ public class BitbucketFileService {
             if (line.startsWith("+++ b/")) {
                 if (currentFile != null && !currentMapping.isEmpty()) {
                     result.put(currentFile, currentMapping);
-                    log.debug("Saved {} commentable lines for file: {}", currentMapping.size(), currentFile);
                 }
 
                 currentFile = normalizePath(line.substring(6));
@@ -165,7 +159,6 @@ public class BitbucketFileService {
 
         if (currentFile != null && !currentMapping.isEmpty()) {
             result.put(currentFile, currentMapping);
-            log.debug("Saved {} commentable lines for last file: {}", currentMapping.size(), currentFile);
         }
 
         return result;
@@ -202,7 +195,6 @@ public class BitbucketFileService {
 
             fetchDirectoryContents(repoFullName, targetRef, "", allFiles, request, username);
 
-            log.info("Fetched {} total files from repository {}", allFiles.size(), repoFullName);
 
         } catch (Exception e) {
             log.error("Error fetching repository files for {}: {}", repoFullName, e.getMessage(), e);
@@ -285,14 +277,12 @@ public class BitbucketFileService {
                     String content = contentResponse.getBody();
                     if (content != null && !content.isBlank()) {
                         files.add(new FileData(path, content));
-                        log.debug("Downloaded file: {}", path);
                     }
                 } catch (Exception e) {
                     log.warn("Could not download file {}: {}", path, e.getMessage());
                 }
             }
 
-            log.info("Parsed {} files from diffstat for {}", files.size(), repoFullName);
 
         } catch (Exception e) {
             log.error("Error parsing diffstat response: {}", e.getMessage(), e);

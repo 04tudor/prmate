@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { FaCheckCircle, FaSearch, FaCodeBranch, FaChartLine, FaClipboardCheck } from 'react-icons/fa';
@@ -33,6 +33,7 @@ export default function ProjectAnalysisPage() {
     const [popup, setPopup] = useState({ visible: false, stage: null, prId: null });
     const [collapsedFeedbacks, setCollapsedFeedbacks] = useState({});
     const [retryingFeedbacks, setRetryingFeedbacks] = useState(new Set());
+    const [feedbackDetails, setFeedbackDetails] = useState({});
     const [confirmModal, setConfirmModal] = useState({ visible: false, type: null });
     const [allModels, setAllModels] = useState([]);
     const [selectedModel, setSelectedModel] = useState(null);
@@ -40,6 +41,7 @@ export default function ProjectAnalysisPage() {
     const { theme, setTheme } = useTheme();
     const navigate = useNavigate();
     const didFetchRef = useRef(false);
+    const fetchedIdsRef = useRef(new Set());
 
     const {
         feedbacks,
@@ -61,7 +63,8 @@ export default function ProjectAnalysisPage() {
         changePageSize,
         updateFilters,
         getGroupedFeedbacks,
-        setError: setFeedbackError
+        setError: setFeedbackError,
+        fetchFeedbackDetails
     } = useFeedbacks();
 
     const availableRepos = useMemo(() => {
@@ -261,12 +264,28 @@ export default function ProjectAnalysisPage() {
         }
     };
 
-    const toggleCollapse = (feedbackId) => {
-        setCollapsedFeedbacks((prev) => ({
-            ...prev,
-            [feedbackId]: !(prev[feedbackId] ?? true),
-        }));
-    };
+    const handleExpand = useCallback((feedbackId) => {
+        setCollapsedFeedbacks((prev) => {
+            const isCurrentlyCollapsed = prev[feedbackId] ?? true;
+
+            if (isCurrentlyCollapsed && !feedbackDetails[feedbackId] && !fetchedIdsRef.current.has(feedbackId)) {
+                fetchedIdsRef.current.add(feedbackId);
+                fetchFeedbackDetails(feedbackId).then((details) => {
+                    if (details) {
+                        setFeedbackDetails((prevDetails) => ({
+                            ...prevDetails,
+                            [feedbackId]: details,
+                        }));
+                    }
+                });
+            }
+
+            return {
+                ...prev,
+                [feedbackId]: !isCurrentlyCollapsed,
+            };
+        });
+    }, [feedbackDetails, fetchFeedbackDetails]);
 
     const handleAnalyzeClick = () => setConfirmModal({ visible: true, type: 'analyze' });
     const handleAuditClick = () => setConfirmModal({ visible: true, type: 'audit' });
@@ -700,10 +719,10 @@ export default function ProjectAnalysisPage() {
                                                     {items.map((fb) => (
                                                         <FeedbackCard
                                                             key={fb.id}
-                                                            feedback={fb}
+                                                            feedback={feedbackDetails[fb.id] ? feedbackDetails[fb.id] : fb}
                                                             theme={theme}
                                                             isCollapsed={collapsedFeedbacks[fb.id] ?? true}
-                                                            onToggleCollapse={toggleCollapse}
+                                                            onToggleCollapse={() => handleExpand(fb.id)}
                                                             isRetrying={retryingFeedbacks.has(fb.id)}
                                                             onRetry={handleRetryFeedback}
                                                             hideRetry={false}
