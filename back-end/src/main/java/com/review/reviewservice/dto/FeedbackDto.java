@@ -17,6 +17,7 @@ public record FeedbackDto(
         int rate,
         BigDecimal cost,
         FeedbackStatus status,
-        FeedbackType feedbackType
+        FeedbackType feedbackType,
+        Integer countInlineComments
 ) {
 }

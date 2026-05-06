@@ -58,7 +58,7 @@ public class BitbucketCommentService {
         }
     }
 
-    public void postInlineCommentsToPR(String repoFullName, Long prId,
+    public int postInlineCommentsToPR(String repoFullName, Long prId,
                                        List<InlineComment> comments, String username) {
         int successCount = 0;
         int failCount = 0;
@@ -108,6 +108,7 @@ public class BitbucketCommentService {
             }
         }
 
+        return successCount;
     }
 
     private String normalizePath(String path) {

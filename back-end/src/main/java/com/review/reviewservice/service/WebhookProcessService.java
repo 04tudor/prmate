@@ -1,6 +1,4 @@
 package com.review.reviewservice.service;
-
-
 import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.FeedbackStatus;
 import com.review.reviewservice.dto.bitbucket.*;
@@ -91,7 +89,8 @@ public class WebhookProcessService {
                     0,
                     commitHash,
                     reviewResult.getCost(),
-                    FeedbackStatus.FAILED
+                    FeedbackStatus.FAILED,
+                    0
             );
             return;
         }
@@ -143,7 +142,8 @@ public class WebhookProcessService {
                 rate,
                 commitHash,
                 reviewResult.getCost(),
-                FeedbackStatus.COMPLETED
+                FeedbackStatus.COMPLETED,
+                0
         );
         sendWsUpdate(configUsername, Map.of(
                 StringConstants.STAGE_KEY, "Done",
@@ -210,7 +210,8 @@ public class WebhookProcessService {
                     0,
                     commitHash,
                     reviewResult.getCost(),
-                    FeedbackStatus.FAILED
+                    FeedbackStatus.FAILED,
+                    0
             );
             return;
         }
@@ -247,6 +248,15 @@ public class WebhookProcessService {
         sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting comment to commit"));
         githubWebhookService.postCommentToCommit(repoFullName, commitHash, fullComment, configUsername);
 
+        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
+        int postedInlineCount = 0;
+        for (InlineComment inline : reviewResult.getInlineComments()) {
+            boolean posted = githubWebhookService.postInlineCommentToCommit(repoFullName, commitHash, inline, configUsername);
+            if (posted) {
+                postedInlineCount++;
+            }
+        }
+
         sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Saving feedback"));
 
         feedbackService.saveWithStatus(
@@ -260,7 +270,8 @@ public class WebhookProcessService {
                 rate,
                 commitHash,
                 reviewResult.getCost(),
-                FeedbackStatus.COMPLETED
+                FeedbackStatus.COMPLETED,
+                postedInlineCount
         );
 
         sendWsUpdate(configUsername, Map.of(
@@ -339,7 +350,8 @@ public class WebhookProcessService {
                         0,
                         null,
                         BigDecimal.valueOf(0.0),
-                        FeedbackStatus.FAILED
+                        FeedbackStatus.FAILED,
+                        0
                 );
                 return;
             }
@@ -366,9 +378,12 @@ public class WebhookProcessService {
             bitbucketService.postCommentToPullRequest(payload, fullComment, configUsername);
 
             sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
-            for (InlineComment inline : reviewResult.getInlineComments()) {
-                bitbucketService.postInlineCommentToPullRequest(payload, inline, configUsername);
-            }
+            int postedInlineCount = bitbucketService.postInlineCommentsToPR(
+                    repoFullName,
+                    prId,
+                    reviewResult.getInlineComments(),
+                    configUsername
+            );
 
             sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Saving feedback"));
 
@@ -383,7 +398,8 @@ public class WebhookProcessService {
                     rate,
                     null,
                     reviewResult.getCost(),
-                    FeedbackStatus.COMPLETED
+                    FeedbackStatus.COMPLETED,
+                    postedInlineCount
             );
 
             sendWsUpdate(configUsername, Map.of(
@@ -407,7 +423,8 @@ public class WebhookProcessService {
                     0,
                     null,
                     BigDecimal.valueOf(0.0),
-                    FeedbackStatus.FAILED
+                    FeedbackStatus.FAILED,
+                    0
             );
 
             sendWsUpdate(configUsername, Map.of(
@@ -485,7 +502,8 @@ public class WebhookProcessService {
                         0,
                         null,
                         BigDecimal.valueOf(0.0),
-                        FeedbackStatus.FAILED
+                        FeedbackStatus.FAILED,
+                        0
                 );
                 return;
             }
@@ -512,8 +530,12 @@ public class WebhookProcessService {
             githubWebhookService.postCommentToPullRequest(repoFullName, prId, fullComment, configUsername);
 
             sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
+            int postedInlineCount = 0;
             for (InlineComment inline : reviewResult.getInlineComments()) {
-                githubWebhookService.postInlineCommentToPullRequest(repoFullName, prId, headSha, inline, configUsername);
+                boolean posted = githubWebhookService.postInlineCommentToPullRequest(repoFullName, prId, headSha, inline, configUsername);
+                if (posted) {
+                    postedInlineCount++;
+                }
             }
 
             sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Saving feedback"));
@@ -529,7 +551,8 @@ public class WebhookProcessService {
                     rate,
                     null,
                     reviewResult.getCost(),
-                    FeedbackStatus.COMPLETED
+                    FeedbackStatus.COMPLETED,
+                    postedInlineCount
             );
 
             sendWsUpdate(configUsername, Map.of(
@@ -553,7 +576,8 @@ public class WebhookProcessService {
                     0,
                     null,
                     BigDecimal.valueOf(0.0),
-                    FeedbackStatus.FAILED
+                    FeedbackStatus.FAILED,
+                    0
             );
 
             sendWsUpdate(configUsername, Map.of(

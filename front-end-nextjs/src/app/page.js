@@ -55,26 +55,65 @@ export default function HomePage() {
   const btnSolid  = t ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white';
   const btnOutline= t ? 'border-blue-600 hover:bg-blue-600 text-black hover:text-white' : 'border-purple-600 hover:bg-purple-600 text-white';
 
-  const heroSlides = [
-    { title: "Stop Reviewing Code Manually",  desc: "Let OpenAI, Gemini, and Copilot catch bugs, security flaws, and style issues before you even open the PR." },
-    { title: "Every PR Reviewed in Seconds",  desc: "Connect your Bitbucket or GitHub repos once. PRmate automatically reviews every pull request the moment it's opened." },
-    { title: "Pay Only for What You Use",     desc: "Just ~$0.1 per feedback. No subscriptions, no hidden fees — affordable AI reviews that scale with you." },
+    const heroSlides = [
+    {
+      title: "Automated code reviews, clear and fast",
+      desc: "PRmate analyzes every pull request and posts comments directly on the lines that need attention, so teams can fix issues immediately.",
+    },
+    {
+      title: "Fewer bugs in production",
+      desc: "The platform checks security, performance, and code quality before merge, helping your team reduce risk and ship with confidence.",
+    },
+    {
+      title: "Predictable costs, no subscription lock-in",
+      desc: "Pay only for the reviews you use. It works for both small teams and high-volume engineering organizations.",
+    },
   ];
 
-  const stats = [
-    { value: "3",     label: "AI Providers"      },
-    { value: "~30s",  label: "Avg Review Time"   },
-    { value: "~$0.1", label: "Per Feedback"       },
-    { value: "24/7",  label: "Automated Reviews" },
+    const stats = [
+    { value: "100%", label: "Automated Reviews" },
+    { value: "~30s", label: "Average PR Analysis" },
+    { value: "24/7", label: "Continuous Monitoring" },
+    { value: "3", label: "Available AI Models" },
   ];
 
-  const features = [
-    { icon: Bot,           title: "3 AI Providers",          desc: "Choose between OpenAI, Gemini, or Copilot models. Pick the AI that fits your codebase best.",               bg: t ? 'bg-blue-100/30' : 'bg-purple-900/30' },
-    { icon: GitPullRequest, title: "Instant Webhook Reviews", desc: "One webhook setup, endless reviews. Every PR creation or push triggers automatic AI analysis.",           bg: t ? 'bg-blue-100/30' : 'bg-blue-900/30'   },
-    { icon: Settings,      title: "Per-Repo Configuration",  desc: "Set AI models, review aspects, and automation rules independently for each repository.",                   bg: t ? 'bg-blue-100/30' : 'bg-indigo-900/30' },
-    { icon: MessageSquare, title: "Built-In AI Chat",         desc: "Ask follow-up questions about any review, explore alternatives, or get a second opinion.",                 bg: t ? 'bg-blue-100/30' : 'bg-violet-900/30' },
-    { icon: Shield,        title: "Security-First Analysis", desc: "Catch injection risks, exposed secrets, and unsafe dependencies before they reach production.",             bg: t ? 'bg-blue-100/30' : 'bg-cyan-900/30'   },
-    { icon: Zap,           title: "Low Cost Reviews",         desc: "Pay only ~$0.1 per feedback. Affordable AI-powered reviews that scale with your usage.",                   bg: t ? 'bg-blue-100/30' : 'bg-emerald-900/30'},
+    const features = [
+    {
+      icon: Bot,
+      title: "Choose the right AI model",
+      desc: "Use OpenAI GPT, Google Gemini, or Anthropic claude depending on your project needs and team preferences.",
+      bg: t ? 'bg-blue-100/30' : 'bg-purple-900/30'
+    },
+    {
+      icon: GitPullRequest,
+      title: "Automatic review on every PR",
+      desc: "After connecting your repository, each new or updated pull request is analyzed automatically with no extra manual steps.",
+      bg: t ? 'bg-blue-100/30' : 'bg-blue-900/30'
+    },
+    {
+      icon: MessageSquare,
+      title: "Inline comments where changes are needed",
+      desc: "Feedback is posted directly in the code, so developers can act quickly without searching through long reports.",
+      bg: t ? 'bg-blue-100/30' : 'bg-violet-900/30'
+    },
+    {
+      icon: Settings,
+      title: "Per-repository configuration",
+      desc: "Start with 10 default review aspects, then enable, disable, or tune each aspect per repository.",
+      bg: t ? 'bg-blue-100/30' : 'bg-indigo-900/30'
+    },
+    {
+      icon: Shield,
+      title: "Security-first checks",
+      desc: "Detect common vulnerabilities, hardcoded secrets, and risky patterns before changes reach production.",
+      bg: t ? 'bg-blue-100/30' : 'bg-cyan-900/30'
+    },
+    {
+      icon: Zap,
+      title: "Fast feedback for engineering teams",
+      desc: "Most reviews arrive in seconds, helping teams unblock approvals and deliver features faster.",
+      bg: t ? 'bg-blue-100/30' : 'bg-emerald-900/30'
+    },
   ];
 
   if (loading) return (
@@ -206,7 +245,7 @@ export default function HomePage() {
 
             <Link href="/login"
                   className={`inline-flex items-center gap-2 px-8 py-3 text-base font-medium rounded-full transition-all shadow-lg hover:shadow-xl no-underline ${btnSolid}`}>
-              Start Reviewing Now <ArrowRight size={16} />
+              Connect Repository <ArrowRight size={16} />
             </Link>
           </div>
 
@@ -239,7 +278,7 @@ export default function HomePage() {
     model: `}
   <span className={t ? 'text-emerald-600' : 'text-emerald-400'}>{`'GPT-4'`}</span>
   {`, `}
-  <span className={t ? 'text-black/40' : 'text-white/40'}>{`// Gemini, Copilot`}</span>
+  <span className={t ? 'text-black/40' : 'text-white/40'}>{`// Gemini, Anthropic`}</span>
   {`
     aspects: [`}
   <span className={t ? 'text-emerald-600' : 'text-emerald-400'}>{`'security'`}</span>
@@ -251,7 +290,7 @@ export default function HomePage() {
   <span className={t ? 'text-blue-600' : 'text-purple-300'}>postInlineComments</span>
   {`(pr, review);
   return `}
-  <span className={t ? 'text-emerald-600' : 'text-emerald-400'}>{`"Review posted ✓"`}</span>
+  <span className={t ? 'text-emerald-600' : 'text-emerald-400'}>{`"Review posted OK"`}</span>
   {`;
 });`}
 </code>
@@ -272,14 +311,98 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* ── Features ── */}
+        <section className="relative z-40 container mx-auto px-4 sm:px-6 py-6 sm:py-8">
+          <div className={`relative overflow-hidden rounded-3xl border p-5 sm:p-6 ${t ? 'bg-white/70 border-blue-100' : 'bg-white/5 border-white/10'} backdrop-blur-lg`}>
+            <div className={`absolute -inset-2 ${t ? 'bg-blue-600/10' : 'bg-purple-600/12'} rounded-3xl blur-3xl`} />
+            <div className="relative">
+              <span className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold tracking-wide uppercase border ${t ? 'bg-blue-50 text-blue-700 border-blue-100' : 'bg-white/5 text-white/70 border-white/15'}`}>
+                AI Review Basics
+              </span>
+              <h2 className={`mt-2 text-xl sm:text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r ${gradient}`}>
+                What is AI code review?
+              </h2>
+            </div>
+
+            <div className="relative mt-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-7 space-y-2">
+                <p className={`text-sm ${t ? 'text-black/70' : 'text-white/70'}`}>
+                  In modern teams, pull request reviews protect quality before code reaches production. As delivery speed grows,
+                  reviewers can miss subtle issues and PR queues start slowing down releases.
+                </p>
+                <p className={`text-sm ${t ? 'text-black/70' : 'text-white/70'}`}>
+                  PRmate adds an AI review layer at PR open and update. It analyzes code in context, posts clear inline comments,
+                  and generates concise summaries so engineers fix faster and reviewers focus on higher-level decisions.
+                </p>
+              </div>
+
+              <div className="lg:col-span-5 lg:-mt-10">
+                <div className={`rounded-2xl border p-2.5 ${t ? 'bg-blue-50/70 border-blue-100' : 'bg-white/5 border-white/10'}`}>
+                  <p className={`text-xs font-semibold uppercase tracking-wide mb-2 ${t ? 'text-black/60' : 'text-white/60'}`}>
+                    Why teams use it
+                  </p>
+                  <div className="grid grid-cols-1 gap-1.5">
+              {[
+                "Catch bugs humans can miss: logic issues, syntax mistakes, and regressions",
+                "Improve security: detect risky patterns such as unsafe input handling",
+                "Enforce consistency across repositories and team standards",
+                "Speed up delivery by reducing back-and-forth in PR review",
+              ].map((item) => (
+                <div
+                  key={item}
+                  className={`rounded-xl border px-2.5 py-1.5 text-xs ${t ? 'bg-white border-blue-100 text-black/80' : 'bg-white/5 border-white/10 text-white/80'}`}
+                >
+                  {item}
+                </div>
+              ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+                <section className="relative z-40 container mx-auto px-4 sm:px-6 py-4 sm:py-6">
+          <div className={`rounded-3xl border p-5 sm:p-6 ${t ? 'bg-white/70 border-blue-100' : 'bg-white/5 border-white/10'} backdrop-blur-lg`}>
+            <span className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold tracking-wide uppercase border ${t ? 'bg-blue-50 text-blue-700 border-blue-100' : 'bg-white/5 text-white/70 border-white/15'}`}>
+              Workflow
+            </span>
+            <h2 className={`mt-2 text-xl sm:text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r ${gradient}`}>
+              How AI code reviews work
+            </h2>
+            <p className={`mt-2 text-sm ${t ? 'text-black/70' : 'text-white/70'} max-w-3xl`}>
+              PRmate posts feedback directly in your existing pull request workflow, so teams keep using GitHub or Bitbucket without changing how they review code.
+            </p>
+        
+            <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-2">
+              {[
+                "PR summary: quick overview of what changed and where risk is concentrated",
+                "Inline comments: precise, line-level suggestions tied to the diff",
+                "Context-aware analysis: checks related files, APIs, configs, and tests, not only modified lines",
+                "Beyond-the-diff checks: highlights cross-layer issues across frontend, backend, auth, and environment settings",
+                "Iterative rescans: re-analyzes updates and refreshes findings after new commits",
+                "Impact-ranked output: helps reviewers prioritize critical fixes first",
+              ].map((item) => (
+                <div
+                  key={item}
+                  className={`rounded-xl border px-2.5 py-1.5 text-xs ${t ? 'bg-white border-blue-100 text-black/80' : 'bg-white/5 border-white/10 text-white/80'}`}
+                >
+                  {item}
+                </div>
+              ))}
+            </div>
+        
+            <p className={`mt-3 text-xs sm:text-sm ${t ? 'text-black/65' : 'text-white/65'}`}>
+              Result: shorter time to merge and more focus from teams on architecture and product decisions.            </p>
+          </div>
+        </section>
+                {/* ── Features ── */}
         <section className="relative z-40 container mx-auto px-4 sm:px-6 py-8 sm:py-10">
           <div className="text-center mb-8">
             <h2 className={`text-2xl sm:text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r ${gradient}`}>
-              Everything you need for better PRs
+              What PRmate does for your team
             </h2>
             <p className={`mt-2 text-sm sm:text-base ${t ? 'text-black/60' : 'text-white/60'} max-w-lg mx-auto`}>
-              No more back-and-forth on basics. Let AI handle the repetitive reviews so you can focus on what matters.
+              PRmate is an AI-assisted code review platform built to reduce repetitive review work and improve the quality of every pull request.
             </p>
           </div>
 
@@ -305,6 +428,45 @@ export default function HomePage() {
         </section>
 
         {/* ── FAQ ── */}
+        <section className="relative z-40 container mx-auto px-4 sm:px-6 py-8 sm:py-10">
+          <div className="text-center mb-8">
+            <h2 className={`text-2xl sm:text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r ${gradient}`}>
+              How it works
+            </h2>
+            <p className={`mt-2 text-sm sm:text-base ${t ? 'text-black/60' : 'text-white/60'} max-w-2xl mx-auto`}>
+              Connect once, then every pull request is reviewed automatically from opening to inline feedback.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+            {[
+              {
+                step: "1",
+                title: "Connect repository",
+                desc: "Link GitHub or Bitbucket and enable webhook-based PR events in just a few clicks.",
+              },
+              {
+                step: "2",
+                title: "PR is analyzed",
+                desc: "PRmate inspects code changes for security, quality, and performance based on your configured rules.",
+              },
+              {
+                step: "3",
+                title: "Inline feedback posted",
+                desc: "Actionable comments are posted directly on affected lines so engineers can fix issues immediately.",
+              },
+            ].map((item, i) => (
+              <div key={i} className={`relative rounded-2xl border p-5 sm:p-6 ${t ? 'bg-white/60 border-blue-100' : 'bg-white/5 border-white/10'} backdrop-blur-lg`}>
+                <div className={`inline-flex items-center justify-center w-10 h-10 rounded-full font-bold text-white mb-4 ${t ? 'bg-blue-600' : 'bg-gradient-to-r from-purple-600 to-blue-600'}`}>
+                  {item.step}
+                </div>
+                <h3 className={`text-sm font-bold mb-2 text-transparent bg-clip-text bg-gradient-to-r ${gradient}`}>{item.title}</h3>
+                <p className={`text-xs leading-relaxed ${t ? 'text-black/60' : 'text-white/60'}`}>{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
         {!user && (
             <FaqSection
                 theme={theme}
@@ -321,14 +483,17 @@ export default function HomePage() {
           <div className={`relative overflow-hidden rounded-3xl p-6 sm:p-8 text-center border ${t ? 'bg-blue-50/60 border-blue-100' : 'bg-white/5 border-white/10'} backdrop-blur-lg`}>
             <div className={`absolute -inset-2 ${t ? 'bg-blue-600/8' : 'bg-purple-600/15'} rounded-3xl blur-3xl`} />
             <h2 className={`relative text-2xl sm:text-3xl md:text-4xl font-bold mb-3 text-transparent bg-clip-text bg-gradient-to-r ${gradient}`}>
-              Ship faster. Merge with confidence.
+              Start your first automated review
             </h2>
-            <p className={`relative text-sm sm:text-base mb-6 ${t ? 'text-black/70' : 'text-white/70'} max-w-sm mx-auto`}>
-              Connect your Bitbucket or GitHub workspace in under two minutes and get your first AI-reviewed PR today.
+            <p className={`relative text-sm sm:text-base mb-6 ${t ? 'text-black/70' : 'text-white/70'} max-w-2xl mx-auto`}>
+              Connect GitHub or Bitbucket in minutes, and your next pull request will be reviewed automatically. Simple setup, clear feedback, faster delivery.
             </p>
             <Link href="/login" className={`relative inline-flex items-center gap-2 px-8 py-3 text-base font-medium rounded-full transition-all shadow-lg hover:shadow-xl no-underline ${btnSolid}`}>
-              Start Reviewing Now <ArrowRight size={16} />
+              Connect Repository <ArrowRight size={16} />
             </Link>
+            <p className={`relative mt-4 text-xs sm:text-sm ${t ? 'text-black/60' : 'text-white/60'}`}>
+              Secure OAuth connection. Repository-level settings. No manual review workflow required.
+            </p>
           </div>
         </section>
 

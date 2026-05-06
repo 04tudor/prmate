@@ -13,5 +13,6 @@ public record FeedbackSummaryDto(
     String reviewedByUsername,
     int rate,
     FeedbackStatus status,
-    FeedbackType feedbackType
+    FeedbackType feedbackType,
+    Integer countInlineComments
 ) {}

@@ -23,6 +23,8 @@ import java.nio.charset.StandardCharsets;
 @Component
 @RequiredArgsConstructor
 public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
+    private static final String SESSION_AUTH_EVENT = "AUTH_EVENT";
+    private static final String SESSION_AUTH_METHOD = "AUTH_METHOD";
 
     private final RepositorySyncService repositorySyncService;
     private final UserRepository userRepository;
@@ -68,13 +70,15 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
 
         repositorySyncService.initialSync(user, registrationId);
 
-        String redirectUrl = getRedirectUrl(request, response);
+        String redirectUrl = getRedirectUrl(request, response, registrationId);
 
         response.sendRedirect(redirectUrl);
     }
 
-    private String getRedirectUrl(HttpServletRequest request, HttpServletResponse response) {
+    private String getRedirectUrl(HttpServletRequest request, HttpServletResponse response, String registrationId) {
         String savedPath = null;
+        String authEvent = "login";
+        String authMethod = "bitbucket-login".equals(registrationId) ? "Bitbucket" : "GitHub";
 
         HttpSession session = request.getSession(false);
         if (session != null) {
@@ -84,6 +88,17 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
                 session.removeAttribute("REDIRECT_AFTER_LOGIN");
             } else {
                 log.warn("REDIRECT_AFTER_LOGIN is null or empty in session");
+            }
+
+            String sessionAuthEvent = (String) session.getAttribute(SESSION_AUTH_EVENT);
+            String sessionAuthMethod = (String) session.getAttribute(SESSION_AUTH_METHOD);
+            if (sessionAuthEvent != null && !sessionAuthEvent.isBlank()) {
+                authEvent = sessionAuthEvent;
+                session.removeAttribute(SESSION_AUTH_EVENT);
+            }
+            if (sessionAuthMethod != null && !sessionAuthMethod.isBlank()) {
+                authMethod = sessionAuthMethod;
+                session.removeAttribute(SESSION_AUTH_METHOD);
             }
         } else {
             log.error(" Session is NULL - sessions not being preserved!");
@@ -112,10 +127,8 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             }
         }
 
-        if (savedPath != null && !savedPath.isEmpty()) {
-            return frontendUrl + savedPath;
-        }
-
-        return frontendUrl + "/dashboard";
+        String basePath = (savedPath != null && !savedPath.isEmpty()) ? savedPath : "/dashboard";
+        String separator = basePath.contains("?") ? "&" : "?";
+        return frontendUrl + basePath + separator + "auth_event=" + authEvent + "&auth_method=" + authMethod;
     }
 }

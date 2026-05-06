@@ -73,7 +73,7 @@ export default function LegalPage({
           theme === "light" ? "bg-white/90 border-gray-200" : "bg-black/90 border-gray-800"
         }`}
       >
-        <Link href="/front-end-nextjs/public" className="flex items-center gap-3 hover:opacity-80 transition-opacity no-underline">
+        <Link href="/" className="flex items-center gap-3 hover:opacity-80 transition-opacity no-underline">
           <Image
             src={theme === "light" ? "/favicon-white.svg" : "/favicon.svg"}
             alt="PRmate logo"

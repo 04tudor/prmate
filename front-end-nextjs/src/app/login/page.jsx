@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useTheme } from '../../contexts/ThemeContext';
 import { FaSun, FaMoon } from 'react-icons/fa';
 import Footer from "../../components/Footer";
+import { rememberPendingLoginConversion } from "../../lib/loginConversionTracking";
 
 const BitbucketLogo = () => (
     <svg width="20" height="20" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -73,12 +74,14 @@ export default function LoginPage() {
 
   const handleLogin = () => {
     const redirectPath = buildRedirectPath();
+    rememberPendingLoginConversion("Bitbucket", "login");
     window.location.href = `${process.env.NEXT_PUBLIC_BACKEND_URL}/oauth2/authorization/bitbucket-login?redirect=${encodeURIComponent(redirectPath)}`;
   };
 
   const handleGithubLogin = () => {
     const redirectPath = buildRedirectPath();
     sessionStorage.removeItem('redirectAfterLogin');
+    rememberPendingLoginConversion("GitHub", "login");
     window.location.href = `${process.env.NEXT_PUBLIC_BACKEND_URL}/oauth2/authorization/github-login?redirect=${encodeURIComponent(redirectPath)}`;
   };
 

@@ -1,7 +1,9 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import Script from "next/script";
 import Providers from "./providers";
 import GoogleTagManager from "../components/GoogleTagManager";
+import ConsentBanner from "../components/ConsentBanner";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,20 +21,41 @@ export const metadata = {
 };
 
 export default function RootLayout({ children }) {
-  return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body>
-        {/* Google Tag Manager (noscript) */}
+    return (
+        <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+        <head>
+            {/* ① Default consent — runs BEFORE GTM, all denied until user chooses */}
+            <Script id="consent-default" strategy="beforeInteractive">
+                {`
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('consent', 'default', {
+              'analytics_storage':  'denied',
+              'ad_storage':         'denied',
+              'ad_user_data':       'denied',
+              'ad_personalization': 'denied',
+              'wait_for_update':    500
+            });
+          `}
+            </Script>
+        </head>
+        <body>
+        {/* ② GTM noscript fallback */}
         <noscript
-          dangerouslySetInnerHTML={{
-            __html: `<iframe src="https://www.googletagmanager.com/ns.html?id=GTM-WBFHDLW8"
-                  height="0" width="0" style="display:none;visibility:hidden"></iframe>`,
-          }}
+            dangerouslySetInnerHTML={{
+                __html: `<iframe src="https://www.googletagmanager.com/ns.html?id=GTM-WBFHDLW8"
+              height="0" width="0" style="display:none;visibility:hidden"></iframe>`,
+            }}
         />
-        {/* End Google Tag Manager (noscript) */}
+
+        {/* ③ GTM script */}
         <GoogleTagManager />
-        <Providers>{children}</Providers>
-      </body>
-    </html>
-  );
+
+        <Providers>
+            <ConsentBanner />
+            {children}
+        </Providers>
+        </body>
+        </html>
+    );
 }

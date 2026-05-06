@@ -65,6 +65,9 @@ public class Feedback {
     @Column(name = "feedback_type", nullable = false, length = 20)
     private FeedbackType feedbackType = FeedbackType.PR_REVIEW;
 
+    @Column(name = "count_inline_comments")
+    private Integer countInlineComments = 0;
+
     @PrePersist
     public void prePersist() {
         if (repoFullName == null && repository != null) {

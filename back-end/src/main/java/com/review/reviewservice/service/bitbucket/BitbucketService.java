@@ -225,9 +225,9 @@ public class BitbucketService {
         commentService.postCommentToCommit(repoFullName, commitHash, comment, username);
     }
 
-    public void postInlineCommentsToPR(String repoFullName, Long prId,
+    public int postInlineCommentsToPR(String repoFullName, Long prId,
                                        List<InlineComment> comments, String username) {
-        commentService.postInlineCommentsToPR(repoFullName, prId, comments, username);
+        return commentService.postInlineCommentsToPR(repoFullName, prId, comments, username);
     }
 
 

@@ -19,7 +19,12 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.client.RestTemplate;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 
 import java.util.List;
@@ -30,6 +35,8 @@ import java.util.stream.Collectors;
 @Slf4j
 public class CustomOAuth2UserService
         implements OAuth2UserService<OAuth2UserRequest, OAuth2User> {
+    private static final String SESSION_AUTH_EVENT = "AUTH_EVENT";
+    private static final String SESSION_AUTH_METHOD = "AUTH_METHOD";
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -113,7 +120,8 @@ public class CustomOAuth2UserService
                 appUser = userRepository.findByGithubUuid(uuid).orElse(null);
             }
         }
-        if (appUser == null) {
+        final boolean isSignUp = appUser == null;
+        if (isSignUp) {
             log.info("User not found by provider UUID. Creating new user: {}", username);
             appUser = createNewUser(
                 username, email, uuid, name, avatarUrl, registrationId
@@ -133,8 +141,36 @@ public class CustomOAuth2UserService
         if (updated) {
             userRepository.save(appUser);
         }
+        markAuthEventInSession(isSignUp ? "sign_up" : "login", toTrackingMethod(registrationId));
 
         return buildOAuth2User(appUser, oauthUser.getAttributes(), usernameAttributeKey);
+    }
+
+    private void markAuthEventInSession(String authEvent, String method) {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (!(attrs instanceof ServletRequestAttributes servletAttrs)) {
+            return;
+        }
+        HttpServletRequest request = servletAttrs.getRequest();
+        if (request == null) {
+            return;
+        }
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            session = request.getSession(true);
+        }
+        session.setAttribute(SESSION_AUTH_EVENT, authEvent);
+        session.setAttribute(SESSION_AUTH_METHOD, method);
+    }
+
+    private String toTrackingMethod(String registrationId) {
+        if ("bitbucket-login".equals(registrationId)) {
+            return "Bitbucket";
+        }
+        if ("github-login".equals(registrationId)) {
+            return "GitHub";
+        }
+        return "Unknown";
     }
 
     public OAuth2User buildOAuth2User(

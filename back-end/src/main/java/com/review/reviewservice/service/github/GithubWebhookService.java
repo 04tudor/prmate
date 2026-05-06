@@ -125,12 +125,12 @@ public class GithubWebhookService {
         postJson(url, username, Map.of("body", comment));
     }
 
-    public void postInlineCommentToPullRequest(String repoFullName, Long prId, String headSha, InlineComment inlineComment, String username) {
+    public boolean postInlineCommentToPullRequest(String repoFullName, Long prId, String headSha, InlineComment inlineComment, String username) {
         if (inlineComment == null || !inlineComment.isValid()) {
-            return;
+            return false;
         }
 
-        String normalizedPath = inlineComment.path().trim().replaceAll("^/+", "").replaceAll("\\\\", "/");
+        String normalizedPath = inlineComment.path().trim().replaceAll("^/+", "").replaceAll("\\", "/");
         String url = String.format("%s/repos/%s/pulls/%d/comments", API_URL, repoFullName, prId);
 
         Map<String, Object> body = new HashMap<>();
@@ -140,12 +140,44 @@ public class GithubWebhookService {
         body.put("line", inlineComment.lineNumber());
         body.put("side", "RIGHT");
 
-        postJson(url, username, body);
+        try {
+            postJson(url, username, body);
+            return true;
+        } catch (Exception e) {
+            log.warn("Failed to post inline comment to {}:{} - {}",
+                    inlineComment.path(), inlineComment.lineNumber(), e.getMessage());
+            return false;
+        }
     }
+
 
     public void postCommentToCommit(String repoFullName, String commitHash, String comment, String username) {
         String url = String.format("%s/repos/%s/commits/%s/comments", API_URL, repoFullName, commitHash);
         postJson(url, username, Map.of("body", comment));
+    }
+
+    public boolean postInlineCommentToCommit(String repoFullName, String commitHash, InlineComment inlineComment, String username) {
+        if (inlineComment == null || !inlineComment.isValid()) {
+            return false;
+        }
+
+        String normalizedPath = inlineComment.path().trim().replaceAll("^/+", "").replaceAll("\\", "/");
+        String url = String.format("%s/repos/%s/commits/%s/comments", API_URL, repoFullName, commitHash);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("body", inlineComment.comment());
+        body.put("path", normalizedPath);
+        body.put("line", inlineComment.lineNumber());
+        body.put("position", 1);
+
+        try {
+            postJson(url, username, body);
+            return true;
+        } catch (Exception e) {
+            log.warn("Failed to post inline comment to commit {} at {}:{} - {}",
+                    commitHash.substring(0, 7), inlineComment.path(), inlineComment.lineNumber(), e.getMessage());
+            return false;
+        }
     }
 
     private String fetchFileContentAtRef(String repoFullName, String ref, String path, String username) {

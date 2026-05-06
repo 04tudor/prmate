@@ -208,7 +208,7 @@ public class FeedbackService {
     public void saveWithStatus(Long prId, RepositoryEntity repository, String comment,
                                String model, String authorUuid, String authorDisplayName,
                                String username, int rate, String commitHash,
-                               BigDecimal cost, FeedbackStatus status) {
+                               BigDecimal cost, FeedbackStatus status, Integer countInlineComments) {
         Feedback entity = new Feedback();
         entity.setPrId(prId);
         entity.setRepository(repository);
@@ -221,6 +221,7 @@ public class FeedbackService {
         entity.setCommitHash(commitHash);
         entity.setCost(cost);
         entity.setStatus(status);
+        entity.setCountInlineComments(countInlineComments != null ? countInlineComments : 0);
 
         feedbackRepository.save(entity);
     }
@@ -236,7 +237,8 @@ public class FeedbackService {
             String reviewedByUsername,
             int rate,
             String commitHash,
-            BigDecimal cost
+            BigDecimal cost,
+            Integer countInlineComments
     ) {
         Feedback feedback = new Feedback();
         feedback.setRepository(repository);
@@ -250,6 +252,7 @@ public class FeedbackService {
         feedback.setReviewedByUsername(reviewedByUsername);
         feedback.setRate(rate);
         feedback.setCost(cost);
+        feedback.setCountInlineComments(countInlineComments != null ? countInlineComments : 0);
 
         Feedback saved = feedbackRepository.save(feedback);
         return feedbackMapper.toDto(saved);

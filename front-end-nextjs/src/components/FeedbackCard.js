@@ -183,6 +183,15 @@ export function FeedbackCard({
             </span>
             )}
 
+            {/* Inline comments count */}
+            {feedback.countInlineComments > 0 && (
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-2 ${
+                    theme === 'light' ? 'bg-purple-100 text-purple-700' : 'bg-purple-900/40 text-purple-300'
+                }`}>
+                    {feedback.countInlineComments} comment{feedback.countInlineComments !== 1 ? 's' : ''}
+                </span>
+            )}
+
             {/* Repository name */}
             <span className={`feedback-repo text-sm ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'} ml-2 truncate`}>
             {getRepositoryName()}

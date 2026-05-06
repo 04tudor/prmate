@@ -18,7 +18,11 @@ export class RepositoryConfigDto {
     this.repoFullName = data.repoFullName || "";
     this.enabled = data.enabled ?? true;
     this.reviewAspects = data.reviewAspects || [...DEFAULT_REVIEW_ASPECTS];
-    this.selectedAiModel = data.selectedAiModel || null;
+    this.aiModelDto = data.aiModelDto || data.selectedAiModel || null;
+    this.selectedAiModel = data.selectedAiModel || data.aiModelDto || null;
+    this.reviewEnabled = data.reviewEnabled;
+    this.pushReviewEnabled = data.pushReviewEnabled;
+    this.prReviewEnabled = data.prReviewEnabled;
     this.customPrompt = data.customPrompt || "";
   }
 
@@ -32,7 +36,10 @@ export class RepositoryConfigDto {
       repoFullName: this.repoFullName,
       enabled: this.enabled,
       reviewAspects: this.reviewAspects,
-      selectedAiModel: this.selectedAiModel,
+      aiModelDto: this.aiModelDto || this.selectedAiModel || null,
+      reviewEnabled: this.reviewEnabled,
+      pushReviewEnabled: this.pushReviewEnabled,
+      prReviewEnabled: this.prReviewEnabled,
       customPrompt: this.customPrompt,
     };
   }

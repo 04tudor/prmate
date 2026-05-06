@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import Image from "next/image";
 
 export default function Footer({ theme, user }) {
@@ -45,23 +45,26 @@ export default function Footer({ theme, user }) {
                 Code Reviewer
               </span>
             </span>
+            </div>
+            <p className={`text-base ${theme === "light" ? "text-black/80" : "text-white/80"}`}>
+              Empowering developers through collaboration and intelligent code review.
+            </p>
           </div>
-          <p className={`text-base ${theme === "light" ? "text-black/80" : "text-white/80"}`}>
-            Empowering developers through collaboration and intelligent code review.
-          </p>
-        </div>
 
-        <div className="flex flex-col items-center justify-center">
-          <h5 className={`text-xl font-bold mb-5 ${theme === "light" ? "text-black" : "text-white"}`}>Legal</h5>
-          <div className="flex flex-col items-center gap-2">
-            <Link href="/terms" className={`${theme === "light" ? "text-black/70 hover:text-black" : "text-white/70 hover:text-white"} transition-colors text-base`}>
-              Terms and Conditions
-            </Link>
-            <Link href="/privacy" className={`${theme === "light" ? "text-black/70 hover:text-black" : "text-white/70 hover:text-white"} transition-colors text-base`}>
-              Privacy Policy
-            </Link>
+          <div className="flex flex-col items-center justify-center">
+            <h5 className={`text-xl font-bold mb-5 ${theme === "light" ? "text-black" : "text-white"}`}>Legal</h5>
+            <div className="flex flex-col items-center gap-2">
+              <Link href="/terms" className={`${theme === "light" ? "text-black/70 hover:text-black" : "text-white/70 hover:text-white"} transition-colors text-base`}>
+                Terms and Conditions
+              </Link>
+              <Link href="/privacy" className={`${theme === "light" ? "text-black/70 hover:text-black" : "text-white/70 hover:text-white"} transition-colors text-base`}>
+                Privacy Policy
+              </Link>
+              <Link href="/cookie-policy" className={`${theme === "light" ? "text-black/70 hover:text-black" : "text-white/70 hover:text-white"} transition-colors text-base`}>
+                Cookie Policy
+              </Link>
+            </div>
           </div>
-        </div>
 
         <div className="sm:col-start-3">
           <h5 className={`text-xl font-bold mb-5 ${theme === "light" ? "text-black" : "text-white"}`}>Connect</h5>
@@ -90,4 +93,3 @@ export default function Footer({ theme, user }) {
     </footer>
   );
 }
-

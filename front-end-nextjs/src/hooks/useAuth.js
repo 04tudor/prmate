@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { getUserInfo } from "@/api/user";
-import { trackPendingLoginConversion } from "@/lib/loginConversionTracking";
+import { trackAuthEventFromUrl, trackPendingLoginConversion } from "@/lib/loginConversionTracking";
 
 export function useAuth() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -17,7 +17,10 @@ export function useAuth() {
       if (userData && userData.username) {
         setIsAuthenticated(true);
         setUser(userData);
-        trackPendingLoginConversion();
+        const trackedFromUrl = trackAuthEventFromUrl();
+        if (!trackedFromUrl) {
+          trackPendingLoginConversion();
+        }
       } else {
         setIsAuthenticated(false);
         setUser(null);

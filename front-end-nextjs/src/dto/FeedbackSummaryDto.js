@@ -34,6 +34,7 @@ export class FeedbackSummaryDto {
         this.rate = data.rate || 0;
         this.status = data.status || 'PROCESSING';
         this.feedbackType = data.feedbackType || 'PR_REVIEW';
+        this.countInlineComments=data.countInlineComments||0;
     }
 
     isProjectAnalysis() {
