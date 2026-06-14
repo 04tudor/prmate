@@ -78,7 +78,7 @@ export default function ChatWindow({ theme, user, onUserUpdate, onError }) {
 	  setChatMessages((prev) => [...prev, { sender: "ai", text: aiReply }]);
 	} catch (err) {
 	  console.error("Chat error:", err);
-	  let errorMsg = "Error communicating with AI. Please try again.";
+	  let errorMsg = err.message || "Error communicating with AI. Please try again.";
 	  if (err.message.includes("400") && err.message.includes("non-empty content")) {
 		errorMsg = "Error: empty message detected in conversation. Please try again.";
 	  }

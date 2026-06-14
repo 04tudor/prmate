@@ -33,6 +33,10 @@ public final class PriceConstants {
     public static final double ANTHROPIC_CLAUDE_HAIKU_INPUT_PER_1M   = 1.00;
     public static final double ANTHROPIC_CLAUDE_HAIKU_OUTPUT_PER_1M  = 5.00;
 
+    // Claude Fable 5: $10.00 input / $50.00 output per 1M tokens
+    public static final double ANTHROPIC_CLAUDE_FABLE_INPUT_PER_1M   = 10.00;
+    public static final double ANTHROPIC_CLAUDE_FABLE_OUTPUT_PER_1M  = 50.00;
+
     // Gemini 3 Pro Preview: $2.00 input / $12.00 output per 1M tokens
     public static final double GEMINI_3_PRO_INPUT_PER_1M  = 2.00;
     public static final double GEMINI_3_PRO_OUTPUT_PER_1M = 12.00;
@@ -49,6 +53,7 @@ public final class PriceConstants {
     public static double getInputPrice(String aiNameLower, String modelLower) {
 
         if (aiNameLower.contains("anthropic") || aiNameLower.contains("claude")) {
+            if (modelLower.contains("fable"))   return ANTHROPIC_CLAUDE_FABLE_INPUT_PER_1M;
             if (modelLower.contains("opus"))    return ANTHROPIC_CLAUDE_OPUS_INPUT_PER_1M;
             if (modelLower.contains("haiku"))   return ANTHROPIC_CLAUDE_HAIKU_INPUT_PER_1M;
             return ANTHROPIC_CLAUDE_SONNET_INPUT_PER_1M; // default Sonnet
@@ -82,6 +87,7 @@ public final class PriceConstants {
 
     public static double getOutputPrice(String aiNameLower, String modelLower) {
         if (aiNameLower.contains("anthropic") || aiNameLower.contains("claude")) {
+            if (modelLower.contains("fable"))   return ANTHROPIC_CLAUDE_FABLE_OUTPUT_PER_1M;
             if (modelLower.contains("opus"))    return ANTHROPIC_CLAUDE_OPUS_OUTPUT_PER_1M;
             if (modelLower.contains("haiku"))   return ANTHROPIC_CLAUDE_HAIKU_OUTPUT_PER_1M;
             return ANTHROPIC_CLAUDE_SONNET_OUTPUT_PER_1M;

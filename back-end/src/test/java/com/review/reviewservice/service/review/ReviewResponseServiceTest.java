@@ -275,6 +275,67 @@ class ReviewResponseServiceTest {
         assertTrue(feedback.contains("Good overall structure"), "General feedback should preserve text");
     }
 
+    @Test
+    void shouldExtractAnthropicTextAfterThinkingBlock() {
+        String rawResponse = """
+                {
+                  "content": [
+                    {"type": "thinking", "thinking": ""},
+                    {"type": "text", "text": "## Review\\nNo issues found."}
+                  ],
+                  "stop_reason": "end_turn",
+                  "usage": {
+                    "input_tokens": 100,
+                    "output_tokens": 20
+                  }
+                }
+                """;
+
+        ReviewResult result = service.process(
+                rawResponse,
+                "Anthropic",
+                BigDecimal.valueOf(0.002),
+                100,
+                20,
+                List.of()
+        );
+
+        assertTrue(result.getGeneralFeedback().contains("No issues found."));
+        assertFalse(result.getGeneralFeedback().contains("AI returned empty content"));
+    }
+
+    @Test
+    void shouldDetectAnthropicResponseTruncatedByTokenLimit() {
+        String rawResponse = """
+                {
+                  "content": [
+                    {"type": "text", "text": "Partial audit"}
+                  ],
+                  "stop_reason": "max_tokens",
+                  "usage": {
+                    "input_tokens": 8440,
+                    "output_tokens": 4096
+                  }
+                }
+                """;
+
+        assertTrue(service.isResponseTruncated(rawResponse, "Anthropic"));
+    }
+
+    @Test
+    void shouldTreatCompletedAnthropicResponseAsNotTruncated() {
+        String rawResponse = """
+                {
+                  "content": [
+                    {"type": "text", "text": "Complete audit"}
+                  ],
+                  "stop_reason": "end_turn"
+                }
+                """;
+
+        assertFalse(service.isResponseTruncated(rawResponse, "Anthropic"));
+    }
+
     private String escapeJsonString(String s) {
         return "\"" + s
                 .replace("\\", "\\\\")

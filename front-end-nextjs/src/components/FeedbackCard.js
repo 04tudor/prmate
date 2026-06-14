@@ -109,7 +109,10 @@ export function FeedbackCard({
   return (
       <div className={`${theme === 'light' ? 'bg-white/60' : 'bg-black/60'} border ${theme === 'light' ? 'border-black/10' : 'border-white/10'} rounded-2xl p-4`}>
         <div className="flex items-center justify-between">
-          <div className="feedback-header-container flex items-center justify-between w-full">
+          <div
+              className="feedback-header-container grid items-center w-full gap-2"
+              style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) 72px 72px 110px minmax(0,1.45fr) 36px 32px 36px' }}
+          >
 
             {/* Desktop title: date on left */}
             <span className={`desktop-title font-semibold flex items-center gap-2 ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'}`}>
@@ -118,7 +121,7 @@ export function FeedbackCard({
                     </span>
 
             {/* Mobile title: PR link before "by @username", fallback to getDisplayTitle */}
-            <div className="mobile-title-container flex flex-col items-start">
+            <div className="mobile-title-container flex flex-col items-start min-w-0">
                         <span className={`mobile-title font-semibold ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'} flex items-center gap-2`}>
                             {isPR && feedback.prId && repoFullName
                                 ? <>
@@ -161,7 +164,7 @@ export function FeedbackCard({
             </div>
 
             {/* Type badge with Bitbucket links */}
-            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-2 flex items-center gap-1 ${
+            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 justify-self-start whitespace-nowrap ${
                 isProjectType
                     ? theme === 'light' ? 'bg-green-100 text-green-700' : 'bg-green-900/40 text-green-300'
                     : isPush
@@ -176,29 +179,33 @@ export function FeedbackCard({
 
             {/* Status badge for FAILED */}
             {isFailed && (
-                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-2 ${
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap justify-self-start ${
                     theme === 'light' ? 'bg-red-100 text-red-700' : 'bg-red-900/40 text-red-300'
                 }`}>
                FAILED
             </span>
             )}
+            {!isFailed && <span className="invisible text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap justify-self-start">FAILED</span>}
 
             {/* Inline comments count */}
             {feedback.countInlineComments > 0 && (
-                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-2 ${
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap justify-self-start ${
                     theme === 'light' ? 'bg-purple-100 text-purple-700' : 'bg-purple-900/40 text-purple-300'
                 }`}>
                     {feedback.countInlineComments} comment{feedback.countInlineComments !== 1 ? 's' : ''}
                 </span>
             )}
+            {!(feedback.countInlineComments > 0) && (
+                <span className="invisible text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap justify-self-start">0 comments</span>
+            )}
 
             {/* Repository name */}
-            <span className={`feedback-repo text-sm ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'} ml-2 truncate`}>
+            <span className={`feedback-repo text-sm ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'} truncate min-w-0`}>
             {getRepositoryName()}
           </span>
             <button
                 onClick={handleExportPdf}
-                className={`ml-2 p-2 rounded transition ${theme === 'light' ? 'text-blue-600 hover:bg-blue-100' : 'text-purple-300 hover:bg-purple-900/40'}`}
+                className={`p-2 rounded transition ${theme === 'light' ? 'text-blue-600 hover:bg-blue-100' : 'text-purple-300 hover:bg-purple-900/40'}`}
                 title="Export as PDF"
                 aria-label="Export as PDF"
             >
@@ -208,7 +215,7 @@ export function FeedbackCard({
                 <button
                     onClick={() => onRetry(feedback.id)}
                     disabled={isRetrying}
-                    className={`ml-2 p-2 rounded transition ${
+                    className={`p-2 rounded transition ${
                         isRetrying
                             ? 'bg-gray-400 cursor-not-allowed'
                             : theme === 'light'
@@ -224,6 +231,7 @@ export function FeedbackCard({
                   )}
                 </button>
             )}
+            {(!isFailed || hideRetry) && <span className="p-2 invisible"><RotateCw size={16} /></span>}
 
             {/* Collapse toggle  */}
             <button

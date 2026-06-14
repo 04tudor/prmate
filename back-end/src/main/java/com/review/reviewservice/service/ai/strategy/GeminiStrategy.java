@@ -7,10 +7,14 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.dto.ai.MessageDto;
 import com.review.reviewservice.exceptions.CodeReviewServiceException;
 import org.springframework.http.*;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import java.util.List;
 
 public class GeminiStrategy implements AiProviderStrategy {
+    private static final String GEMINI_3_1_PRO = "gemini-3.1-pro";
+    private static final String GEMINI_3_1_PRO_PREVIEW = "gemini-3.1-pro-preview";
+
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
     private final String apiUrl;
@@ -28,8 +32,7 @@ public class GeminiStrategy implements AiProviderStrategy {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         // Gemini uses API key in URL, not in headers
-        String url = apiUrl.endsWith("/") ? apiUrl : apiUrl + "/";
-        url += model + ":generateContent?key=" + apiKey;
+        String url = buildGenerateContentUrl(model);
         ObjectNode body = objectMapper.createObjectNode();
         ArrayNode contents = objectMapper.createArrayNode();
         contents.add(createGeminiUserMessage(systemPrompt));
@@ -44,6 +47,10 @@ public class GeminiStrategy implements AiProviderStrategy {
                 throw new CodeReviewServiceException("Empty response from Gemini");
             }
             return bodyStr;
+        } catch (RestClientResponseException e) {
+            throw createGeminiApiException(e);
+        } catch (CodeReviewServiceException e) {
+            throw e;
         } catch (Exception e) {
             throw new CodeReviewServiceException("Error calling Gemini", e);
         }
@@ -53,8 +60,7 @@ public class GeminiStrategy implements AiProviderStrategy {
     public String callReview(String username, String model, String systemPrompt, List<String> fileContents) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        String url = apiUrl.endsWith("/") ? apiUrl : apiUrl + "/";
-        url += model + ":generateContent?key=" + apiKey;
+        String url = buildGenerateContentUrl(model);
         ObjectNode body = objectMapper.createObjectNode();
         ArrayNode contents = objectMapper.createArrayNode();
         contents.add(createGeminiUserMessage(systemPrompt));
@@ -71,6 +77,10 @@ public class GeminiStrategy implements AiProviderStrategy {
                 throw new CodeReviewServiceException("Empty response from Gemini");
             }
             return bodyStr;
+        } catch (RestClientResponseException e) {
+            throw createGeminiApiException(e);
+        } catch (CodeReviewServiceException e) {
+            throw e;
         } catch (Exception e) {
             throw new CodeReviewServiceException("Error calling Gemini", e);
         }
@@ -93,6 +103,37 @@ public class GeminiStrategy implements AiProviderStrategy {
 
     private ObjectNode createGeminiUserMessage(String text) {
         return objectMapper.createObjectNode().put("role", "user").set("parts", objectMapper.createArrayNode().add(objectMapper.createObjectNode().put("text", text)));
+    }
+
+    private String buildGenerateContentUrl(String model) {
+        String baseUrl = apiUrl.endsWith("/") ? apiUrl : apiUrl + "/";
+        return baseUrl + resolveModel(model) + ":generateContent?key=" + apiKey;
+    }
+
+    private String resolveModel(String model) {
+        return GEMINI_3_1_PRO.equalsIgnoreCase(model)
+                ? GEMINI_3_1_PRO_PREVIEW
+                : model;
+    }
+
+    private CodeReviewServiceException createGeminiApiException(RestClientResponseException exception) {
+        String providerMessage = extractGeminiErrorMessage(exception.getResponseBodyAsString());
+        String message = "Gemini API returned " + exception.getStatusCode().value();
+        if (!providerMessage.isBlank()) {
+            message += ": " + providerMessage;
+        }
+        return new CodeReviewServiceException(message, exception);
+    }
+
+    private String extractGeminiErrorMessage(String responseBody) {
+        if (responseBody == null || responseBody.isBlank()) {
+            return "";
+        }
+        try {
+            return objectMapper.readTree(responseBody).path("error").path("message").asText("");
+        } catch (Exception ignored) {
+            return "";
+        }
     }
 
     private void addGeminiHistory(ArrayNode contents, List<MessageDto> history) {

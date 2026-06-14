@@ -5,6 +5,7 @@ import com.review.reviewservice.constants.PromptConstants;
 import com.review.reviewservice.dto.bitbucket.FileData;
 import com.review.reviewservice.dto.ai.MessageDto;
 import com.review.reviewservice.dto.bitbucket.ReviewResult;
+import com.review.reviewservice.exceptions.CodeReviewServiceException;
 import com.review.reviewservice.service.ai.AiClientService;
 import com.review.reviewservice.service.ai.AiPromptService;
 import lombok.RequiredArgsConstructor;
@@ -44,7 +45,10 @@ public class CodeReviewService {
             return aiClientService.callChat(username,aiName, model, systemPrompt, history);
         } catch (Exception e) {
             log.error("Chat error with {}: {}", aiName, e.getMessage(), e);
-            return "Error during " + aiName + " chat: " + e.getMessage();
+            if (e instanceof CodeReviewServiceException codeReviewException) {
+                throw codeReviewException;
+            }
+            throw new CodeReviewServiceException("Error during " + aiName + " chat", e);
         }
     }
 

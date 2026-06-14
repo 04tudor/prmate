@@ -156,6 +156,19 @@ public class ProjectAuditService {
 
             log.info("Audit tokens - input: {}, output: {}, cost: ${}", inputTokens, outputTokens, cost);
 
+            if (reviewResponseService.isResponseTruncated(rawResponse, context.aiType())) {
+                String error = "AI response reached the output token limit and the audit is incomplete. Please retry.";
+                log.warn("Audit response was truncated for feedback {} using {} / {}",
+                        context.feedbackId(), context.aiType(), context.modelName());
+                feedbackUpdateService.markFailed(context.feedbackId(), error);
+                sendWsUpdate(username, Map.of(
+                        StringConstants.STAGE_KEY, "Failed",
+                        "error", error,
+                        "feedbackId", context.feedbackId()
+                ));
+                return;
+            }
+
             String auditResult = reviewResponseService.extractContentForAudit(rawResponse, context.aiType());
             log.info("Extracted audit result, length: {}", auditResult.length());
 

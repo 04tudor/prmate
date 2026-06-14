@@ -23,10 +23,13 @@ export const metadata = {
 export default function RootLayout({ children }) {
     return (
         <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
-        <head>
-            {/* ① Default consent — runs BEFORE GTM, all denied until user chooses */}
-            <Script id="consent-default" strategy="beforeInteractive">
-                {`
+        <body>
+        {/* Next.js injects beforeInteractive scripts into <head> automatically. */}
+        <Script
+            id="consent-default"
+            strategy="beforeInteractive"
+            dangerouslySetInnerHTML={{
+                __html: `
             window.dataLayer = window.dataLayer || [];
             function gtag(){dataLayer.push(arguments);}
             gtag('consent', 'default', {
@@ -36,11 +39,11 @@ export default function RootLayout({ children }) {
               'ad_personalization': 'denied',
               'wait_for_update':    500
             });
-          `}
-            </Script>
-        </head>
-        <body>
-        {/* ② GTM noscript fallback */}
+          `,
+            }}
+        />
+
+        {/* GTM noscript fallback */}
         <noscript
             dangerouslySetInnerHTML={{
                 __html: `<iframe src="https://www.googletagmanager.com/ns.html?id=GTM-WBFHDLW8"
@@ -48,7 +51,7 @@ export default function RootLayout({ children }) {
             }}
         />
 
-        {/* ③ GTM script */}
+        {/* GTM script */}
         <GoogleTagManager />
 
         <Providers>

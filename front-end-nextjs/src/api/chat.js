@@ -17,6 +17,9 @@ export async function sendChat(ai, model, history) {
     throw new Error(`Chat API error: ${res.status} ${errorText}`);
   }
   const { reply } = await res.json();
+  if (typeof reply !== "string" || !reply.trim()) {
+    throw new Error("Chat API returned an empty reply");
+  }
   return reply;
 }
 

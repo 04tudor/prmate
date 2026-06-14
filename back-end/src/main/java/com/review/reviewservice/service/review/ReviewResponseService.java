@@ -6,6 +6,7 @@ import com.review.reviewservice.constants.StringConstants;
 import com.review.reviewservice.dto.bitbucket.FileData;
 import com.review.reviewservice.dto.bitbucket.InlineComment;
 import com.review.reviewservice.dto.bitbucket.ReviewResult;
+import com.review.reviewservice.service.ai.AnthropicResponseParser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -85,6 +86,27 @@ public class ReviewResponseService {
         return extractContent(response, aiName);
     }
 
+    public boolean isResponseTruncated(String response, String aiName) {
+        try {
+            JsonNode root = objectMapper.readTree(response);
+
+            if (aiName.equalsIgnoreCase(StringConstants.GEMINI)) {
+                return "MAX_TOKENS".equalsIgnoreCase(
+                        root.path("candidates").path(0).path("finishReason").asText()
+                );
+            }
+            if (aiName.equalsIgnoreCase(StringConstants.ANTHROPIC)) {
+                return "max_tokens".equalsIgnoreCase(root.path("stop_reason").asText());
+            }
+            return "length".equalsIgnoreCase(
+                    root.path("choices").path(0).path("finish_reason").asText()
+            );
+        } catch (Exception e) {
+            log.warn("Cannot determine completion reason for {}: {}", aiName, e.getMessage());
+            return false;
+        }
+    }
+
     private String extractContent(String response, String aiName) {
         try {
             JsonNode root = objectMapper.readTree(response);
@@ -93,7 +115,7 @@ public class ReviewResponseService {
                 return root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
             }
             if (aiName.equalsIgnoreCase(StringConstants.ANTHROPIC)) {
-                return root.path("content").path(0).path("text").asText("");
+                return AnthropicResponseParser.extractText(root);
             }
             return root.path("choices").path(0).path("message").path("content").asText("");
         } catch (Exception e) {
@@ -133,9 +155,9 @@ public class ReviewResponseService {
             for (JsonNode item : array) {
                 if (!item.isObject()) continue;
 
-                String path = item.path("path").asText(null);
-                int line = item.path("lineNumber").asInt(-1);
-                String comment = item.path("comment").asText(null);
+                String path = firstText(item, "path", "filePath", "file", "filename");
+                int line = firstInt(item, "lineNumber", "line", "startLine", "start_line", "start");
+                String comment = firstText(item, "comment", "body", "message", "text");
 
                 if (path != null && !path.isBlank() && line >= 1 && comment != null && !comment.isBlank()) {
                     comments.add(new InlineComment(path.trim(), line, comment.trim()));
@@ -211,9 +233,9 @@ public class ReviewResponseService {
         List<InlineComment> comments = new ArrayList<>();
 
         Pattern pattern = Pattern.compile(
-            "\"path\"\\s*:\\s*\"([^\"]+)\"[^}]*" +
-            "\"lineNumber\"\\s*:\\s*(\\d+)[^}]*" +
-            "\"comment\"\\s*:\\s*\"([^\"]+)\"",
+            "\"(?:path|filePath|file|filename)\"\\s*:\\s*\"([^\"]+)\"[^}]*" +
+            "\"(?:lineNumber|line|startLine|start_line|start)\"\\s*:\\s*(\\d+)[^}]*" +
+            "\"(?:comment|body|message|text)\"\\s*:\\s*\"([^\"]+)\"",
             Pattern.DOTALL
         );
 
@@ -236,7 +258,7 @@ public class ReviewResponseService {
      * Handles truncated responses where the closing ] is missing.
      */
     private String extractRawJson(String content) {
-        if (!content.contains("\"path\"") || !content.contains("\"lineNumber\"")) {
+        if (!containsPathMarker(content) || !containsLineMarker(content)) {
             return null;
         }
 
@@ -244,7 +266,7 @@ public class ReviewResponseService {
 
         while (startIdx != -1) {
             String afterBracket = content.substring(startIdx);
-            if (!afterBracket.contains("\"path\"") || !afterBracket.contains("\"lineNumber\"")) {
+            if (!containsPathMarker(afterBracket) || !containsLineMarker(afterBracket)) {
                 startIdx = content.indexOf('[', startIdx + 1);
                 continue;
             }
@@ -308,7 +330,7 @@ public class ReviewResponseService {
     private String extractTruncatedJson(String content, int arrayStartIdx) {
         String afterStart = content.substring(arrayStartIdx);
 
-        if (!afterStart.contains("\"path\"") || !afterStart.contains("\"lineNumber\"")) {
+        if (!containsPathMarker(afterStart) || !containsLineMarker(afterStart)) {
             return null;
         }
 
@@ -337,7 +359,7 @@ public class ReviewResponseService {
                     depth--;
                     if (depth == 1 && objStart != -1) {
                         String obj = afterStart.substring(objStart, i + 1);
-                        if (obj.contains("\"path\"") && obj.contains("\"lineNumber\"") && obj.contains("\"comment\"")) {
+                        if (containsPathMarker(obj) && containsLineMarker(obj) && containsCommentMarker(obj)) {
                             lastCompleteObjEnd = i;
                         }
                     }
@@ -370,6 +392,7 @@ public class ReviewResponseService {
         // Remove fenced JSON  blocks
         result = result.replaceAll("```json\\s*\\n?[\\s\\S]*?\\n?```", "").trim();
         result = result.replaceAll("```\\s*\\n?\\s*\\[\\s*\\{[\\s\\S]*?\\}\\s*\\]\\s*\\n?```", "").trim();
+        result = result.replaceAll("(?is)```json\\s*\\n?[\\s\\S]*$", "").trim();
 
         // Remove raw JSON arrays
         result = removeInlineCommentsJsonArray(result);
@@ -431,9 +454,9 @@ public class ReviewResponseService {
 
         while (idx != -1) {
             String afterBracket = content.substring(idx);
-            if (afterBracket.contains("\"path\"") &&
-                afterBracket.contains("\"lineNumber\"") &&
-                afterBracket.contains("\"comment\"")) {
+            if (containsPathMarker(afterBracket) &&
+                containsLineMarker(afterBracket) &&
+                containsCommentMarker(afterBracket)) {
 
                 String trimmed = afterBracket.trim();
                 if (trimmed.startsWith("[") && trimmed.indexOf('{') < trimmed.indexOf("\"path\"")) {
@@ -448,9 +471,70 @@ public class ReviewResponseService {
     }
 
     private boolean looksLikeInlineCommentsArray(String json) {
-        return json.contains("\"path\"")
-            && json.contains("\"lineNumber\"")
-            && json.contains("\"comment\"");
+        return containsPathMarker(json)
+            && containsLineMarker(json)
+            && containsCommentMarker(json);
+    }
+
+    private String firstText(JsonNode node, String... keys) {
+        for (String key : keys) {
+            JsonNode value = node.get(key);
+            if (value != null && value.isTextual()) {
+                String text = value.asText(null);
+                if (text != null && !text.isBlank()) {
+                    return text;
+                }
+            }
+        }
+        return null;
+    }
+
+    private int firstInt(JsonNode node, String... keys) {
+        for (String key : keys) {
+            JsonNode value = node.get(key);
+            if (value == null || value.isNull()) {
+                continue;
+            }
+            if (value.canConvertToInt()) {
+                int intValue = value.asInt(-1);
+                if (intValue >= 1) {
+                    return intValue;
+                }
+            }
+            if (value.isTextual()) {
+                try {
+                    int parsed = Integer.parseInt(value.asText().trim());
+                    if (parsed >= 1) {
+                        return parsed;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Ignore and continue with next key
+                }
+            }
+        }
+        return -1;
+    }
+
+    private boolean containsPathMarker(String text) {
+        return text != null && (text.contains("\"path\"")
+                || text.contains("\"filePath\"")
+                || text.contains("\"file\"")
+                || text.contains("\"filename\""));
+    }
+
+    private boolean containsLineMarker(String text) {
+        return text != null && (text.contains("\"lineNumber\"")
+                || text.contains("\"line\"")
+                || text.contains("\"startLine\"")
+                || text.contains("\"start_line\"")
+                || text.contains("\"start\""));
+    }
+
+    private boolean containsCommentMarker(String text) {
+        return text != null && (text.contains("\"comment\"")
+                || text.contains("\"body\"")
+                || text.contains("\"message\"")
+                || text.contains("\"text\""));
     }
 
     private List<InlineComment> validateInlineComments(List<InlineComment> comments, List<FileData> files) {
