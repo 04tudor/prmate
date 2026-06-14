@@ -71,11 +71,18 @@ public class BitbucketApiClient {
     public void post(String url, Map<String, Object> body, String username) {
         try {
             String accessToken = getFreshAccessToken(username);
-            HttpHeaders headers = createAuthHeaders(accessToken);
+            postWithAccessToken(url, body, accessToken);
+        } catch (Exception e) {
+            log.error("Error posting to Bitbucket API {}: {}", url, e.getMessage(), e);
+            throw new RuntimeException("Bitbucket API POST failed", e);
+        }
+    }
 
+    public void postWithAccessToken(String url, Map<String, Object> body, String accessToken) {
+        try {
+            HttpHeaders headers = createAuthHeaders(accessToken);
             String jsonBody = objectMapper.writeValueAsString(body);
             HttpEntity<String> request = new HttpEntity<>(jsonBody, headers);
-
             restTemplate.exchange(url, HttpMethod.POST, request, String.class);
         } catch (Exception e) {
             log.error("Error posting to Bitbucket API {}: {}", url, e.getMessage(), e);

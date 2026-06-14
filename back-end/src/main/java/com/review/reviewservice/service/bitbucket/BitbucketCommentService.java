@@ -7,8 +7,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  *  posting comments to PRs and commits ( general and inline).
@@ -60,55 +65,82 @@ public class BitbucketCommentService {
 
     public int postInlineCommentsToPR(String repoFullName, Long prId,
                                        List<InlineComment> comments, String username) {
-        int successCount = 0;
-        int failCount = 0;
-
-        for (InlineComment comment : comments) {
-            try {
-                if (!comment.isValid()) {
-                    log.warn("Invalid inline comment skipped: {}", comment);
-                    failCount++;
-                    continue;
-                }
-
-                String url = String.format(
-                        "%s/repositories/%s/pullrequests/%d/comments",
-                        apiClient.getApiUrl(),
-                        repoFullName,
-                        prId
-                );
-
-                String normalizedPath = normalizePath(comment.path());
-
-                Map<String, Object> body = Map.of(
-                        "content", Map.of("raw", comment.comment()),
-                        "inline", Map.of(
-                                "path", normalizedPath,
-                                "to", comment.lineNumber()
-                        )
-                );
-
-                apiClient.post(url, body, username);
-                successCount++;
-                log.debug("Posted inline comment to {}:{}", normalizedPath, comment.lineNumber());
-
-            } catch (HttpClientErrorException e) {
-                failCount++;
-                if (e.getStatusCode() == HttpStatus.BAD_REQUEST) {
-                    log.error("Bitbucket rejected inline comment - invalid line {} or path '{}'. Response: {}",
-                            comment.lineNumber(), comment.path(), e.getResponseBodyAsString());
-                } else {
-                    log.warn("Failed to post inline comment to {}:{} - HTTP {}: {}",
-                            comment.path(), comment.lineNumber(), e.getStatusCode(), e.getMessage());
-                }
-            } catch (Exception e) {
-                failCount++;
-                log.warn("Failed to post inline comment to {}:{} - {}",
-                        comment.path(), comment.lineNumber(), e.getMessage());
-            }
+        if (comments == null || comments.isEmpty()) {
+            return 0;
         }
 
-        return successCount;
+        String url = String.format(
+                "%s/repositories/%s/pullrequests/%d/comments",
+                apiClient.getApiUrl(),
+                repoFullName,
+                prId
+        );
+
+        String accessToken = apiClient.getFreshAccessToken(username);
+        AtomicInteger successCount = new AtomicInteger();
+        AtomicInteger failCount = new AtomicInteger();
+        int concurrency = Math.min(4, Math.max(1, comments.size()));
+        ExecutorService executor = Executors.newFixedThreadPool(concurrency);
+        List<CompletableFuture<Void>> futures = new ArrayList<>();
+
+        try {
+            for (InlineComment comment : comments) {
+                futures.add(CompletableFuture.runAsync(
+                        () -> postSingleInlineComment(url, comment, accessToken, successCount, failCount),
+                        executor
+                ));
+            }
+
+            CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+        } finally {
+            executor.shutdown();
+        }
+
+        log.info("Posted inline comments to PR #{}: success={}, failed={}, concurrency={}",
+                prId, successCount.get(), failCount.get(), concurrency);
+        return successCount.get();
+    }
+
+    private void postSingleInlineComment(String url,
+                                         InlineComment comment,
+                                         String accessToken,
+                                         AtomicInteger successCount,
+                                         AtomicInteger failCount) {
+        try {
+            if (!comment.isValid()) {
+                log.warn("Invalid inline comment skipped: {}", comment);
+                failCount.incrementAndGet();
+                return;
+            }
+
+            String normalizedPath = normalizePath(comment.path());
+
+            Map<String, Object> body = Map.of(
+                    "content", Map.of("raw", comment.comment()),
+                    "inline", Map.of(
+                            "path", normalizedPath,
+                            "to", comment.lineNumber()
+                    )
+            );
+
+            apiClient.postWithAccessToken(url, body, accessToken);
+            successCount.incrementAndGet();
+            log.debug("Posted inline comment to {}:{}", normalizedPath, comment.lineNumber());
+
+        } catch (HttpClientErrorException e) {
+            failCount.incrementAndGet();
+            if (e.getStatusCode() == HttpStatus.BAD_REQUEST) {
+                log.error("Bitbucket rejected inline comment - invalid line {} or path '{}'. Response: {}",
+                        comment.lineNumber(), comment.path(), e.getResponseBodyAsString());
+            } else {
+                log.warn("Failed to post inline comment to {}:{} - HTTP {}: {}",
+                        comment.path(), comment.lineNumber(), e.getStatusCode(), e.getMessage());
+            }
+        } catch (Exception e) {
+            failCount.incrementAndGet();
+            log.warn("Failed to post inline comment to {}:{} - {}",
+                    comment.path(), comment.lineNumber(), e.getMessage());
+        }
     }
 
     private String normalizePath(String path) {
