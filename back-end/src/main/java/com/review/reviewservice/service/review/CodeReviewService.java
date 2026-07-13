@@ -2,8 +2,8 @@ package com.review.reviewservice.service.review;
 
 import com.review.reviewservice.constants.PriceConstants;
 import com.review.reviewservice.constants.PromptConstants;
-import com.review.reviewservice.dto.bitbucket.FileData;
 import com.review.reviewservice.dto.ai.MessageDto;
+import com.review.reviewservice.dto.bitbucket.FileData;
 import com.review.reviewservice.dto.bitbucket.ReviewResult;
 import com.review.reviewservice.exceptions.CodeReviewServiceException;
 import com.review.reviewservice.service.ai.AiClientService;
@@ -27,6 +27,7 @@ public class CodeReviewService {
     private final AiClientService aiClientService;
     private final ReviewResponseService reviewResponseService;
     private final AiPromptService promptService;
+
     public String chat(String aiName, String model, List<MessageDto> history) {
         if (history == null || history.isEmpty()) {
             log.warn("No chat history provided");
@@ -42,7 +43,7 @@ public class CodeReviewService {
 
         String systemPrompt = String.format(promptTemplate, username);
         try {
-            return aiClientService.callChat(username,aiName, model, systemPrompt, history);
+            return aiClientService.callChat(username, aiName, model, systemPrompt, history);
         } catch (Exception e) {
             log.error("Chat error with {}: {}", aiName, e.getMessage(), e);
             if (e instanceof CodeReviewServiceException codeReviewException) {
@@ -52,7 +53,8 @@ public class CodeReviewService {
         }
     }
 
-    public ReviewResult reviewFiles(String username, List<FileData> files, String aiName, String model, List<String> aspects, boolean includeInlineComments) {
+    public ReviewResult reviewFiles(String username, List<FileData> files, String aiName, String model,
+                                    List<String> aspects, boolean includeInlineComments) {
         if (files == null || files.isEmpty()) {
             log.warn("No files provided for review");
             return ReviewResult.error("Error: No files provided for review");
@@ -62,6 +64,7 @@ public class CodeReviewService {
             log.warn("No aspects provided for review");
             return ReviewResult.error("Error: No aspects provided for review");
         }
+
         try {
             String systemPrompt = buildReviewSystemPrompt(aspects, includeInlineComments);
 
@@ -72,7 +75,7 @@ public class CodeReviewService {
 
             log.info("Starting code review for {} files with {} aspects", files.size(), aspects.size());
 
-            String rawResponse = aiClientService.callReview(username,aiName, model, systemPrompt, fileMessages);
+            String rawResponse = aiClientService.callReview(username, aiName, model, systemPrompt, fileMessages);
 
             int[] usage = reviewResponseService.extractUsage(rawResponse, aiName);
             int inputTokens = usage[0];
@@ -88,55 +91,40 @@ public class CodeReviewService {
                     inputTokens, outputTokens, cost);
 
             return reviewResponseService.process(rawResponse, aiName, cost, inputTokens, outputTokens, files);
-
         } catch (Exception e) {
             log.error("Review error with {}: {}", aiName, e.getMessage(), e);
             return ReviewResult.error("Error during " + aiName + " review: " + e.getMessage());
         }
     }
 
-
     private String buildReviewSystemPrompt(List<String> aspects, boolean includeInlineSection) {
-        StringBuilder sb = new StringBuilder();
-
-        String basePrompt = promptService.getPromptTemplate(
-                "review_system_prompt",
+        String reviewTemplate = promptService.getPromptTemplate(
+                "review_prompt",
                 PromptConstants.DEFAULT_REVIEW_PROMPT
         );
-        sb.append(basePrompt).append("\n\n");
 
-        sb.append(promptService.getPromptTemplate(
-                "review_aspects_prompt",
-                PromptConstants.DEFAULT_REVIEW_ASPECTS_PROMPT
-        )).append("\n\n");
+        String inlineSection = includeInlineSection
+                ? promptService.getPromptTemplate(
+                        "review_inline_comments_prompt",
+                        PromptConstants.DEFAULT_INLINE_COMMENTS_PROMPT
+                )
+                : "";
 
-        if (!aspects.isEmpty()) {
-            for (int i = 0; i < aspects.size(); i++) {
-                sb.append("#### ").append(i + 1).append(". ")
-                        .append(aspects.get(i)).append("\n");
-            }
-            sb.append("\n");
+        return reviewTemplate
+                .replace("{{ASPECTS}}", formatReviewAspects(aspects))
+                .replace("{{NEXT_SECTION_NUMBER}}", String.valueOf(aspects.size() + 1))
+                .replace("{{INLINE_COMMENTS_SECTION}}", inlineSection);
+    }
+
+    private String formatReviewAspects(List<String> aspects) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < aspects.size(); i++) {
+            sb.append(i + 1)
+                    .append(". ")
+                    .append(aspects.get(i))
+                    .append("\n");
         }
-
-        String scoreSectionTemplate = promptService.getPromptTemplate(
-                "review_score_prompt",
-                PromptConstants.DEFAULT_RATE_PROMPT
-        );
-
-        String scoreSection = scoreSectionTemplate.replace(
-                "{next_section_number}",
-                String.valueOf(aspects.size() + 1)
-        );
-        sb.append(scoreSection).append("\n\n");
-
-        if (includeInlineSection) {
-            sb.append(promptService.getPromptTemplate(
-                    "review_inline_comments_prompt",
-                    PromptConstants.DEFAULT_INLINE_COMMENTS_PROMPT
-            ));
-        }
-
-        return sb.toString();
+        return sb.toString().trim();
     }
 
     private int estimateInputTokens(String systemPrompt, List<FileData> files) {
@@ -155,7 +143,6 @@ public class CodeReviewService {
         return Math.max(1, totalChars / 4);
     }
 
-
     private String formatFileWithLineNumbers(FileData file, boolean includeLineNumbers) {
         String[] lines = file.getContent().split("\n", -1);
 
@@ -163,11 +150,11 @@ public class CodeReviewService {
             return formatDiffLinesOnly(file, lines);
         }
 
-        final int MAX_LINES = 200;
+        final int maxLines = 200;
         StringBuilder sb = new StringBuilder();
         sb.append("File: ").append(file.getPath()).append("\n```\n");
 
-        int linesToShow = Math.min(lines.length, MAX_LINES);
+        int linesToShow = Math.min(lines.length, maxLines);
         for (int i = 0; i < linesToShow; i++) {
             if (includeLineNumbers) {
                 sb.append(String.format("%4d | %s\n", i + 1, lines[i]));
@@ -176,8 +163,8 @@ public class CodeReviewService {
             }
         }
 
-        if (lines.length > MAX_LINES) {
-            sb.append(String.format("... (%d more lines truncated)\n", lines.length - MAX_LINES));
+        if (lines.length > maxLines) {
+            sb.append(String.format("... (%d more lines truncated)\n", lines.length - maxLines));
         }
 
         sb.append("```");
@@ -190,21 +177,20 @@ public class CodeReviewService {
         sb.append("(Only changed lines shown - use * lines for inline comments)\n```\n");
 
         Set<Integer> commentableLines = file.getCommentableLines();
-
         Set<Integer> linesToShow = new java.util.TreeSet<>();
+
         for (int lineNum : commentableLines) {
             for (int i = Math.max(1, lineNum - 1); i <= Math.min(lines.length, lineNum + 1); i++) {
                 linesToShow.add(i);
             }
         }
 
-        // Limit total lines shown per file
-        final int MAX_DIFF_LINES = 150;
+        final int maxDiffLines = 150;
         int count = 0;
         int lastShownLine = 0;
 
         for (int lineNum : linesToShow) {
-            if (count >= MAX_DIFF_LINES) {
+            if (count >= maxDiffLines) {
                 sb.append("... (more changes truncated)\n");
                 break;
             }

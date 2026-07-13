@@ -23,7 +23,7 @@ export default function PromptsPage() {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [prompts, setPrompts] = useState([]);
-    const [selectedPromptKey, setSelectedPromptKey] = useState('review_system_prompt');
+    const [selectedPromptKey, setSelectedPromptKey] = useState('review_prompt');
     const [selectedPrompt, setSelectedPrompt] = useState(null);
     const [editMode, setEditMode] = useState(false);
     const [error, setError] = useState(null);

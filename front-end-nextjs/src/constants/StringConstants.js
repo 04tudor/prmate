@@ -6,12 +6,10 @@ export const PROVIDERS = [
 
 export const PROMPT_KEY = [
   { key: "chat_system_prompt", label: "Chat System Prompt", description: "Main system prompt for chat conversations" },
-  { key: "review_system_prompt", label: "Review System Prompt", description: "Main system prompt for code reviews" },
-  { key: "review_aspects_prompt", label: "Review Aspects Prompt", description: "Format for aspect-based review sections" },
-  { key: "review_score_prompt", label: "Review Score Prompt", description: "Instructions for final score section" },
-  { key: "review_inline_comments_prompt", label: "Inline Comments Prompt", description: "Format for inline code comments" },
-  { key: "project_analysis_prompt", label: "Project Analysis", description: "Prompt for analyzing project" },
-  { key: "project_audit_prompt", label: "Project Audit", description: "Prompt for audit of a project" },
+  { key: "review_prompt", label: "Review Prompt", description: "Main prompt for review findings, structure, and scoring" },
+  { key: "review_inline_comments_prompt", label: "Inline Comments Prompt", description: "JSON format rules for inline review comments" },
+  { key: "project_analysis_prompt", label: "Project Analysis", description: "Prompt for full-repository engineering analysis" },
+  { key: "project_audit_prompt", label: "Project Audit", description: "Prompt for architecture and readiness audits" },
 ];
 
 export const SUPPORT_EMAIL = "jcode@jcode.solutions";

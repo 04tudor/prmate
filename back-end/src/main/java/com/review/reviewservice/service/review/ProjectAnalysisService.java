@@ -15,6 +15,7 @@ import com.review.reviewservice.service.ai.AiClientService;
 import com.review.reviewservice.service.ai.AiPromptService;
 import com.review.reviewservice.service.RepositoryService;
 import com.review.reviewservice.service.scm.SourceControlServiceRouter;
+import com.review.reviewservice.util.ReviewScoreExtractor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -227,25 +228,7 @@ public class ProjectAnalysisService {
     }
 
     private int extractRateFromContent(String content) {
-        if (content == null || content.isBlank()) {
-            return 0;
-        }
-
-        try {
-            java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
-                    "Score:\\s*(\\d{1,3})",
-                    java.util.regex.Pattern.CASE_INSENSITIVE);
-            java.util.regex.Matcher matcher = pattern.matcher(content);
-
-            if (matcher.find()) {
-                int score = Integer.parseInt(matcher.group(1));
-                return Math.min(100, Math.max(0, score));
-            }
-        } catch (Exception e) {
-            log.warn("Could not extract rate from content: {}", e.getMessage());
-        }
-
-        return 0;
+        return ReviewScoreExtractor.extractScore(content);
     }
 
     public void updateFeedbackAsCompleted(Long feedbackId, String comment, int rate, BigDecimal cost) {

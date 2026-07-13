@@ -19,10 +19,13 @@ public class AiPromptService {
 
     private static final Set<String> VALID_PROMPT_KEYS = Set.of(
             "chat_system_prompt",
+            "review_prompt",
             "review_system_prompt",
             "review_aspects_prompt",
             "review_score_prompt",
-            "review_inline_comments_prompt"
+            "review_inline_comments_prompt",
+            "project_analysis_prompt",
+            "project_audit_prompt"
     );
 
     @Autowired

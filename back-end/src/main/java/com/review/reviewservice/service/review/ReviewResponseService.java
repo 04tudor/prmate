@@ -38,14 +38,15 @@ public class ReviewResponseService {
 
         List<InlineComment> parsed = parseInlineComments(content);
         List<InlineComment> validated = validateInlineComments(parsed, files);
+        List<InlineComment> deduplicated = deduplicateInlineComments(validated);
 
         String feedbackWithoutJson = removeJsonBlock(content);
         String finalFeedback = appendCostBlock(feedbackWithoutJson, inputTokens + outputTokens, cost);
 
         result.setGeneralFeedback(finalFeedback.isBlank() ? "No feedback extracted" : finalFeedback.trim());
-        result.setInlineComments(validated);
+        result.setInlineComments(deduplicated);
 
-        log.info("Processed review: {} inline comments, feedback {} chars", validated.size(), finalFeedback.length());
+        log.info("Processed review: {} inline comments, feedback {} chars", deduplicated.size(), finalFeedback.length());
         return result;
     }
 
@@ -600,11 +601,55 @@ public class ReviewResponseService {
                 targetLine = adjusted;
             }
 
-            valid.add(new InlineComment(c.path(), targetLine, c.comment()));
+            String cleanedComment = cleanInlineComment(c.comment());
+            if (cleanedComment == null) {
+                log.debug("Skipped comment - comment was too generic or invalid after cleanup");
+                continue;
+            }
+
+            valid.add(new InlineComment(c.path(), targetLine, cleanedComment));
         }
 
         log.info("Validated {}/{} inline comments", valid.size(), comments.size());
         return valid;
+    }
+
+    private List<InlineComment> deduplicateInlineComments(List<InlineComment> comments) {
+        if (comments.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, InlineComment> deduplicated = new LinkedHashMap<>();
+        Set<String> nearbyCommentFingerprints = new HashSet<>();
+
+        for (InlineComment comment : comments) {
+            String pathKey = normalizePath(comment.path());
+            String normalizedComment = normalizeCommentText(comment.comment());
+            String exactKey = pathKey + "|" + comment.lineNumber() + "|" + normalizedComment;
+
+            if (deduplicated.containsKey(exactKey)) {
+                continue;
+            }
+
+            String nearbyKey = pathKey + "|" + normalizedComment;
+            boolean seenNearbyEquivalent = false;
+            for (int offset = -1; offset <= 1; offset++) {
+                String candidate = nearbyKey + "|" + (comment.lineNumber() + offset);
+                if (nearbyCommentFingerprints.contains(candidate)) {
+                    seenNearbyEquivalent = true;
+                    break;
+                }
+            }
+
+            if (seenNearbyEquivalent) {
+                continue;
+            }
+
+            deduplicated.put(exactKey, comment);
+            nearbyCommentFingerprints.add(nearbyKey + "|" + comment.lineNumber());
+        }
+
+        return new ArrayList<>(deduplicated.values());
     }
 
     /**
@@ -657,6 +702,51 @@ public class ReviewResponseService {
 
 
         return true;
+    }
+
+    private String cleanInlineComment(String comment) {
+        if (comment == null) {
+            return null;
+        }
+
+        String cleaned = comment.trim().replaceAll("\\s+", " ");
+        if (cleaned.isBlank()) {
+            return null;
+        }
+
+        if (!cleaned.endsWith(".") && !cleaned.endsWith(")") && !cleaned.endsWith("!")) {
+            cleaned = cleaned + ".";
+        }
+
+        String normalized = normalizeCommentText(cleaned);
+        if (normalized.length() < 18) {
+            return null;
+        }
+
+        List<String> bannedGenericPhrases = List.of(
+                "consider improving this",
+                "this could be better",
+                "please review this",
+                "possible issue here",
+                "consider refactoring",
+                "needs improvement"
+        );
+
+        for (String phrase : bannedGenericPhrases) {
+            if (normalized.contains(phrase)) {
+                return null;
+            }
+        }
+
+        return cleaned;
+    }
+
+    private String normalizeCommentText(String comment) {
+        return comment.toLowerCase(Locale.ROOT)
+                .replaceAll("\\([^)]*\\)", "")
+                .replaceAll("[^a-z0-9\\s]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
     }
 
     private String normalizePath(String path) {

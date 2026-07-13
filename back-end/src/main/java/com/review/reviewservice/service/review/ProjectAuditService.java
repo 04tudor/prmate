@@ -11,6 +11,7 @@ import com.review.reviewservice.service.ai.AiClientService;
 import com.review.reviewservice.service.ai.AiPromptService;
 import com.review.reviewservice.service.RepositoryService;
 import com.review.reviewservice.service.scm.SourceControlServiceRouter;
+import com.review.reviewservice.util.ReviewScoreExtractor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -20,9 +21,6 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -302,38 +300,7 @@ public class ProjectAuditService {
 
 
     private int extractScoreFromContent(String content) {
-        if (content == null || content.isBlank()) {
-            return 0;
-        }
-
-        try {
-            Pattern pattern = Pattern.compile(
-                    "(?:Overall\\s*)?(?:Score|Rating):\\s*(\\d{1,3})|" +
-                            "(?:Project\\s*)?(?:Health\\s*)?Score:\\s*(\\d{1,3})|" +
-                            "\\*\\*(?:Overall\\s*)?Score\\*\\*:\\s*(\\d{1,3})|" +
-                            "(\\d{1,3})\\s*/\\s*100",
-                    Pattern.CASE_INSENSITIVE);
-            Matcher matcher = pattern.matcher(content);
-
-            if (matcher.find()) {
-                for (int i = 1; i <= matcher.groupCount(); i++) {
-                    String group = matcher.group(i);
-                    if (group != null && !group.isBlank()) {
-                        int score = Integer.parseInt(group);
-                        // Clamp between 0 and 100
-                        int clampedScore = Math.min(100, Math.max(0, score));
-                        log.info("Extracted score: {}", clampedScore);
-                        return clampedScore;
-                    }
-                }
-            }
-
-            log.info("No score pattern found in content, defaulting to 0");
-        } catch (Exception e) {
-            log.warn("Could not extract score from content: {}", e.getMessage());
-        }
-
-        return 0;
+        return ReviewScoreExtractor.extractScore(content);
     }
 
     private void sendWsUpdate(String username, Map<String, Object> payload) {

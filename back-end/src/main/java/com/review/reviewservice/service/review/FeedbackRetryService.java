@@ -11,6 +11,7 @@ import com.review.reviewservice.model.repository.FeedbackRepository;
 import com.review.reviewservice.dto.bitbucket.ReviewResult;
 import com.review.reviewservice.service.FeedbackService;
 import com.review.reviewservice.service.bitbucket.BitbucketService;
+import com.review.reviewservice.util.ReviewScoreExtractor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -434,31 +435,6 @@ public class FeedbackRetryService {
     }
 
     private int extractRate(String feedback) {
-        java.util.regex.Pattern numPattern = java.util.regex.Pattern.compile("\\b(\\d{1,3})\\b");
-        String[] lines = feedback.split("\\r?\\n");
-
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i].toLowerCase();
-            if (line.contains("rate")) {
-                if (i + 1 < lines.length) {
-                    String next = lines[i + 1].trim();
-                    try {
-                        return clampRate(Integer.parseInt(next.replaceAll("\\D", "")));
-                    } catch (NumberFormatException ignored) {
-                    }
-                }
-                java.util.regex.Matcher m = numPattern.matcher(line);
-                if (m.find()) return clampRate(Integer.parseInt(m.group(1)));
-            }
-        }
-
-        java.util.regex.Matcher m = numPattern.matcher(feedback);
-        int last = 0;
-        while (m.find()) last = Integer.parseInt(m.group(1));
-        return clampRate(last);
-    }
-
-    private int clampRate(int rate) {
-        return Math.max(0, Math.min(100, rate));
+        return ReviewScoreExtractor.extractScore(feedback);
     }
 }
