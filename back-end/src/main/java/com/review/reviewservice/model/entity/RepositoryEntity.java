@@ -61,6 +61,9 @@ public class RepositoryEntity {
     @Column(name = "pr_review_enabled")
     private boolean prReviewEnabled = true;
 
+    @Column(name = "inline_comments_enabled")
+    private boolean inlineCommentsEnabled = true;
+
     @PrePersist
     public void prePersist() {
         if (reviewAspects == null || reviewAspects.isEmpty()) {

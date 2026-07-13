@@ -142,6 +142,10 @@ public class RepositoryService {
             repo.setPrReviewEnabled(configDto.prReviewEnabled());
         }
 
+        if (configDto.inlineCommentsEnabled() != null) {
+            repo.setInlineCommentsEnabled(configDto.inlineCommentsEnabled());
+        }
+
         repo.setLastConfigUpdatedAt(LocalDateTime.now());
     }
 

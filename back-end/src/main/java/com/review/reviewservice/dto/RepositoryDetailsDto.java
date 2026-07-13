@@ -10,6 +10,7 @@ public record RepositoryDetailsDto(
         String name,
         String permission,
         boolean reviewEnabled,
+        boolean inlineCommentsEnabled,
         LocalDateTime lastSyncedAt
     ) {
 

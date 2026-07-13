@@ -23,6 +23,7 @@ export class RepositoryConfigDto {
     this.reviewEnabled = data.reviewEnabled;
     this.pushReviewEnabled = data.pushReviewEnabled;
     this.prReviewEnabled = data.prReviewEnabled;
+    this.inlineCommentsEnabled = data.inlineCommentsEnabled ?? true;
     this.customPrompt = data.customPrompt || "";
   }
 
@@ -40,6 +41,7 @@ export class RepositoryConfigDto {
       reviewEnabled: this.reviewEnabled,
       pushReviewEnabled: this.pushReviewEnabled,
       prReviewEnabled: this.prReviewEnabled,
+      inlineCommentsEnabled: this.inlineCommentsEnabled,
       customPrompt: this.customPrompt,
     };
   }

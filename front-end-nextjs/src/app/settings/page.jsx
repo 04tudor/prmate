@@ -52,6 +52,7 @@ export default function SettingsPage() {
 
   const [selectedAiModel, setSelectedAiModel] = useState(null);
   const [reviewEnabled, setReviewEnabled] = useState(false);
+  const [inlineCommentsEnabled, setInlineCommentsEnabled] = useState(true);
 
   const [apiKeys, setApiKeys] = useState([]);
   const [providersCollapsed, setProvidersCollapsed] = useState(false);
@@ -139,6 +140,7 @@ export default function SettingsPage() {
       setRepoConfig(config);
       setSelectedAiModel(config.aiModelDto || null);
       setReviewEnabled(config.reviewEnabled || false);
+      setInlineCommentsEnabled(config.inlineCommentsEnabled ?? true);
 
       if (config.reviewAspects && config.reviewAspects.length > 0) {
         const customAspects = config.reviewAspects.filter(a => !DEFAULT_REVIEW_ASPECTS.includes(a));
@@ -315,7 +317,8 @@ export default function SettingsPage() {
         reviewAspects: selectedAspects,
         reviewEnabled: reviewEnabled,
         pushReviewEnabled: repoConfig?.pushReviewEnabled ?? true,
-        prReviewEnabled: repoConfig?.prReviewEnabled ?? true
+        prReviewEnabled: repoConfig?.prReviewEnabled ?? true,
+        inlineCommentsEnabled: inlineCommentsEnabled
       });
       if (applyToAll) {
         await updateAllRepositoriesConfig(configDto.toJSON());
@@ -857,6 +860,17 @@ export default function SettingsPage() {
                               className="h-5 w-5 rounded"
                           />
                           <span className="text-base font-medium">Pull Request</span>
+                        </label>
+
+                        <label className={`flex items-center gap-3 cursor-pointer ${!reviewEnabled ? 'opacity-40' : ''}`}>
+                          <input
+                              type="checkbox"
+                              checked={inlineCommentsEnabled}
+                              onChange={(e) => setInlineCommentsEnabled(e.target.checked)}
+                              disabled={!reviewEnabled}
+                              className="h-5 w-5 rounded"
+                          />
+                          <span className="text-base font-medium">Inline Comments</span>
                         </label>
                       </div>
 

@@ -11,12 +11,19 @@ export async function handleResponse(response, errorMessage, options = {}) {
   }
 
   if (!response.ok) {
-    let errorText = "";
+    let errorText = errorMessage;
     try {
-      const data = await response.json();
-      errorText = data.message || errorMessage;
+      const rawBody = await response.text();
+      if (rawBody) {
+        try {
+          const data = JSON.parse(rawBody);
+          errorText = data.message || data.error || rawBody;
+        } catch {
+          errorText = rawBody;
+        }
+      }
     } catch {
-      errorText = (await response.text()) || errorMessage;
+      errorText = errorMessage;
     }
     throw new Error(`${response.status} - ${errorText}`);
   }

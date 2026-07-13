@@ -41,7 +41,8 @@ public class WebhookProcessService {
             String authorUuid,
             String aiType,
             String modelName,
-            List<String> effectiveAspects) {
+            List<String> effectiveAspects,
+            boolean includeInlineComments) {
 
         sendWsUpdate(configUsername, Map.of(
                 StringConstants.STAGE_KEY, "Processing commit " + commitHash.substring(0, 7)));
@@ -63,7 +64,7 @@ public class WebhookProcessService {
         ));
 
         ReviewResult reviewResult =
-                codeReviewService.reviewFiles(configUsername,files, aiType, modelName, effectiveAspects,false);
+                codeReviewService.reviewFiles(configUsername,files, aiType, modelName, effectiveAspects, includeInlineComments);
 
         RepositoryEntity repoEntity = repositoryService.getRepositoryEntityByFullName(repoFullName, configUsername);
 
@@ -162,7 +163,8 @@ public class WebhookProcessService {
             String authorUuid,
             String aiType,
             String modelName,
-            List<String> effectiveAspects) {
+            List<String> effectiveAspects,
+            boolean includeInlineComments) {
 
         sendWsUpdate(configUsername, Map.of(
                 StringConstants.STAGE_KEY, "Processing commit " + commitHash.substring(0, 7)));
@@ -184,7 +186,7 @@ public class WebhookProcessService {
         ));
 
         ReviewResult reviewResult =
-                codeReviewService.reviewFiles(configUsername, files, aiType, modelName, effectiveAspects, false);
+                codeReviewService.reviewFiles(configUsername, files, aiType, modelName, effectiveAspects, includeInlineComments);
 
         RepositoryEntity repoEntity = repositoryService.getRepositoryEntityByFullName(repoFullName, configUsername);
 
@@ -246,12 +248,14 @@ public class WebhookProcessService {
         sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting comment to commit"));
         githubWebhookService.postCommentToCommit(repoFullName, commitHash, fullComment, configUsername);
 
-        sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
         int postedInlineCount = 0;
-        for (InlineComment inline : reviewResult.getInlineComments()) {
-            boolean posted = githubWebhookService.postInlineCommentToCommit(repoFullName, commitHash, inline, configUsername);
-            if (posted) {
-                postedInlineCount++;
+        if (includeInlineComments && reviewResult.hasInlineComments()) {
+            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
+            for (InlineComment inline : reviewResult.getInlineComments()) {
+                boolean posted = githubWebhookService.postInlineCommentToCommit(repoFullName, commitHash, inline, configUsername);
+                if (posted) {
+                    postedInlineCount++;
+                }
             }
         }
 
@@ -291,7 +295,8 @@ public class WebhookProcessService {
             BitbucketPullRequestPayload.PullRequest pr,
             String aiType,
             String modelName,
-            List<String> effectiveAspects) {
+            List<String> effectiveAspects,
+            boolean includeInlineComments) {
 
         Long prId = pr.getId();
 
@@ -321,7 +326,7 @@ public class WebhookProcessService {
             ));
 
             ReviewResult reviewResult =
-                    codeReviewService.reviewFiles(configUsername ,files, aiType, modelName, effectiveAspects,true);
+                    codeReviewService.reviewFiles(configUsername ,files, aiType, modelName, effectiveAspects, includeInlineComments);
 
             String generalFeedback = reviewResult.getGeneralFeedback();
             if (!reviewResult.isSuccess()) {
@@ -375,13 +380,16 @@ public class WebhookProcessService {
             sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting general comment"));
             bitbucketService.postCommentToPullRequest(payload, fullComment, configUsername);
 
-            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
-            int postedInlineCount = bitbucketService.postInlineCommentsToPR(
-                    repoFullName,
-                    prId,
-                    reviewResult.getInlineComments(),
-                    configUsername
-            );
+            int postedInlineCount = 0;
+            if (includeInlineComments && reviewResult.hasInlineComments()) {
+                sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
+                postedInlineCount = bitbucketService.postInlineCommentsToPR(
+                        repoFullName,
+                        prId,
+                        reviewResult.getInlineComments(),
+                        configUsername
+                );
+            }
 
             sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Saving feedback"));
 
@@ -445,7 +453,8 @@ public class WebhookProcessService {
             Long prId,
             String aiType,
             String modelName,
-            List<String> effectiveAspects) {
+            List<String> effectiveAspects,
+            boolean includeInlineComments) {
 
         if (feedbackService.existsCompletedFeedback(prId, repoFullName, configUsername)) {
             log.info("Completed feedback already exists for GitHub PR #{} in {}, skipping", prId, repoFullName);
@@ -474,7 +483,7 @@ public class WebhookProcessService {
             ));
 
             ReviewResult reviewResult =
-                    codeReviewService.reviewFiles(configUsername, files, aiType, modelName, effectiveAspects, true);
+                    codeReviewService.reviewFiles(configUsername, files, aiType, modelName, effectiveAspects, includeInlineComments);
 
             String generalFeedback = reviewResult.getGeneralFeedback();
             if (!reviewResult.isSuccess()) {
@@ -527,12 +536,14 @@ public class WebhookProcessService {
             sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting general comment"));
             githubWebhookService.postCommentToPullRequest(repoFullName, prId, fullComment, configUsername);
 
-            sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
             int postedInlineCount = 0;
-            for (InlineComment inline : reviewResult.getInlineComments()) {
-                boolean posted = githubWebhookService.postInlineCommentToPullRequest(repoFullName, prId, headSha, inline, configUsername);
-                if (posted) {
-                    postedInlineCount++;
+            if (includeInlineComments && reviewResult.hasInlineComments()) {
+                sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Posting inline comments"));
+                for (InlineComment inline : reviewResult.getInlineComments()) {
+                    boolean posted = githubWebhookService.postInlineCommentToPullRequest(repoFullName, prId, headSha, inline, configUsername);
+                    if (posted) {
+                        postedInlineCount++;
+                    }
                 }
             }
 

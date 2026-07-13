@@ -83,6 +83,7 @@ public class RepositorySyncService {
                         r.setAiModel(defaultModel);
                         r.setReviewAspects(StringConstants.DEFAULT_ASPECTS);
                         r.setReviewEnabled(true);
+                        r.setInlineCommentsEnabled(true);
                         return r;
                     });
 

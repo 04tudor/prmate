@@ -153,11 +153,12 @@ public class FeedbackRetryService {
         List<String> aspects = (repository.getReviewAspects() != null && !repository.getReviewAspects().isEmpty())
                 ? repository.getReviewAspects()
                 : StringConstants.DEFAULT_ASPECTS;
+        boolean includeInlineComments = repository.isInlineCommentsEnabled();
 
         feedback.setStatus(FeedbackStatus.PROCESSING);
         feedbackRepository.save(feedback);
 
-        retryPullRequest(feedback, aiName, modelName, aspects, username);
+        retryPullRequest(feedback, aiName, modelName, aspects, includeInlineComments, username);
     }
 
 
@@ -180,7 +181,7 @@ public class FeedbackRetryService {
 
 
     private void retryPullRequest(Feedback feedback, String aiName, String modelName,
-                                  List<String> aspects, String username) {
+                                  List<String> aspects, boolean includeInlineComments, String username) {
         CompletableFuture.runAsync(() -> {
             try {
                 Long prId = feedback.getPrId();
@@ -207,7 +208,7 @@ public class FeedbackRetryService {
                 ));
 
                 ReviewResult reviewResult = codeReviewService.reviewFiles(
-                        username, files, aiName, modelName, aspects, true
+                        username, files, aiName, modelName, aspects, includeInlineComments
                 );
 
                 if (!reviewResult.isSuccess()) {
@@ -249,7 +250,7 @@ public class FeedbackRetryService {
 
                 bitbucketService.postCommentToPR(repoFullName, prId, fullComment, username);
 
-                if (reviewResult.hasInlineComments()) {
+                if (includeInlineComments && reviewResult.hasInlineComments()) {
                     bitbucketService.postInlineCommentsToPR(
                             repoFullName, prId, reviewResult.getInlineComments(), username
                     );

@@ -51,7 +51,7 @@ public class WebhookController {
                 log.info("Push review disabled for repo, skipping");
                 return ResponseEntity.ok("Push review disabled");
             }
-            return handlePushEvent(rawPayload, configUser, configUsername);
+            return handlePushEvent(rawPayload, configUser, configUsername, repoDto != null && repoDto.inlineCommentsEnabled());
         }
 
         if (rawPayload.containsKey("pullrequest")) {
@@ -60,7 +60,7 @@ public class WebhookController {
                 log.info("PR review disabled for repo, skipping");
                 return ResponseEntity.ok("PR review disabled");
             }
-            return handlePullRequestEvent(rawPayload, configUser, configUsername);
+            return handlePullRequestEvent(rawPayload, configUser, configUsername, repoDto != null && repoDto.inlineCommentsEnabled());
         }
 
         log.warn("Unknown webhook event type");
@@ -91,7 +91,7 @@ public class WebhookController {
                 log.info("Push review disabled for repo, skipping");
                 return ResponseEntity.ok("Push review disabled");
             }
-            return handleGithubPushEvent(rawPayload, configUser, configUsername, repoFullName);
+            return handleGithubPushEvent(rawPayload, configUser, configUsername, repoFullName, repoDto != null && repoDto.inlineCommentsEnabled());
         }
 
         if ("pull_request".equals(event)) {
@@ -99,7 +99,7 @@ public class WebhookController {
                 log.info("PR review disabled for repo, skipping");
                 return ResponseEntity.ok("PR review disabled");
             }
-            return handleGithubPullRequestEvent(rawPayload, configUser, configUsername, repoFullName);
+            return handleGithubPullRequestEvent(rawPayload, configUser, configUsername, repoFullName, repoDto != null && repoDto.inlineCommentsEnabled());
         }
 
         return ResponseEntity.ok("Event type not supported");
@@ -108,7 +108,8 @@ public class WebhookController {
     private ResponseEntity<String> handlePushEvent(
             Map<String, Object> rawPayload,
             User configUser,
-            String configUsername) {
+            String configUsername,
+            boolean includeInlineComments) {
 
         try {
             BitbucketPushPayload payload = objectMapper.convertValue(rawPayload, BitbucketPushPayload.class);
@@ -159,11 +160,12 @@ public class WebhookController {
                             repoFullName,
                             commitHash,
                             commitMessage,
-                            authorDisplayName,
-                            authorUuid,
-                            aiName,
-                            modelName,
-                            aspects
+                    authorDisplayName,
+                    authorUuid,
+                    aiName,
+                    modelName,
+                    aspects,
+                    includeInlineComments
                     );
                 } catch (Exception e) {
                     log.error("Async push review failed for commit {} in {}: {}",
@@ -185,7 +187,8 @@ public class WebhookController {
     private ResponseEntity<String> handlePullRequestEvent(
             Map<String, Object> rawPayload,
             User configUser,
-            String configUsername) {
+            String configUsername,
+            boolean includeInlineComments) {
 
         try {
             BitbucketPullRequestPayload payload = objectMapper.convertValue(rawPayload, BitbucketPullRequestPayload.class);
@@ -224,7 +227,8 @@ public class WebhookController {
                             pr,
                             aiName,
                             modelName,
-                            aspects
+                            aspects,
+                            includeInlineComments
                     );
                 } catch (Exception e) {
                     log.error("Async review failed for PR #{} in {}: {}", pr.getId(), repoFullName, e.getMessage(), e);
@@ -245,7 +249,8 @@ public class WebhookController {
             Map<String, Object> rawPayload,
             User configUser,
             String configUsername,
-            String repoFullName) {
+            String repoFullName,
+            boolean includeInlineComments) {
 
         try {
             Boolean deleted = (Boolean) rawPayload.get("deleted");
@@ -286,7 +291,8 @@ public class WebhookController {
                             authorUuid,
                             aiName,
                             modelName,
-                            aspects
+                            aspects,
+                            includeInlineComments
                     );
                 } catch (Exception e) {
                     log.error("Async GitHub push review failed for commit {} in {}: {}",
@@ -309,7 +315,8 @@ public class WebhookController {
             Map<String, Object> rawPayload,
             User configUser,
             String configUsername,
-            String repoFullName) {
+            String repoFullName,
+            boolean includeInlineComments) {
         try {
             String action = String.valueOf(rawPayload.getOrDefault("action", ""));
             if (!Set.of("opened", "reopened", "synchronize").contains(action)) {
@@ -347,7 +354,8 @@ public class WebhookController {
                             prId,
                             aiName,
                             modelName,
-                            aspects
+                            aspects,
+                            includeInlineComments
                     );
                 } catch (Exception e) {
                     log.error("Async GitHub review failed for PR #{} in {}: {}", prId, repoFullName, e.getMessage(), e);

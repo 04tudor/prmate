@@ -17,6 +17,7 @@ public record RepositoryDto(
         boolean reviewEnabled,
         boolean pushReviewEnabled,
         boolean prReviewEnabled,
+        boolean inlineCommentsEnabled,
         LocalDateTime lastSyncedAt,
         LocalDateTime lastConfigUpdatedAt
 ) {

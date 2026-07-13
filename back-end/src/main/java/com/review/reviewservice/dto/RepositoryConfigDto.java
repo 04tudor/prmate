@@ -12,7 +12,8 @@ public record RepositoryConfigDto(
         List<String> reviewAspects,
         Boolean reviewEnabled,
         Boolean pushReviewEnabled,
-        Boolean prReviewEnabled
+        Boolean prReviewEnabled,
+        Boolean inlineCommentsEnabled
 ) {
 
     public String requestedAi() {

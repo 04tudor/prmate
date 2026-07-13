@@ -18,6 +18,7 @@ export class RepositoryDetailsDto {
         this.name = data.name || '';
         this.permission = data.permission || '';
         this.reviewEnabled = data.reviewEnabled || false;
+        this.inlineCommentsEnabled = data.inlineCommentsEnabled ?? true;
         this.lastSyncedAt = data.lastSyncedAt ? new Date(data.lastSyncedAt) : null;
     }
 }
