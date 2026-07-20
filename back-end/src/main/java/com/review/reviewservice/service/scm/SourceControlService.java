@@ -14,6 +14,10 @@ public interface SourceControlService {
 
     List<FileData> getAllRepositoryFiles(String repoFullName, String branch, String username);
 
+    default List<FileData> getAllRepositoryFilesForProjectAnalysis(String repoFullName, String branch, String username) {
+        return getAllRepositoryFiles(repoFullName, branch, username);
+    }
+
     ProjectAuditData collectProjectAuditData(String repoFullName, String branch, String username);
 }
 

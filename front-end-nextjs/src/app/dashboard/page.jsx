@@ -37,6 +37,28 @@ export default function DashboardPage() {
 
     const didFetchRef = useRef(false);
     const fetchedIdsRef = useRef(new Set());
+    const formatUnifiedProgressLabel = useCallback((body) => {
+        if (!body) return null;
+        const progressIndex = body.progressIndex ?? body.batchIndex ?? body.groupIndex;
+        const progressTotal = body.progressTotal ?? body.batchCount ?? body.groupCount;
+        if (Number.isFinite(progressIndex) && Number.isFinite(progressTotal) && progressTotal > 0) {
+            const pct = Math.max(0, Math.min(100, Math.round((progressIndex / progressTotal) * 100)));
+            const label = body.progressLabel || (body.groupIndex ? 'Group' : 'Batch');
+            return `${label} ${progressIndex}/${progressTotal} (${pct}%)`;
+        }
+        if (body.phase) return String(body.phase);
+        return null;
+    }, []);
+
+    const formatProgressLabel = useCallback((body) => {
+        if (!body) return null;
+        if (body.batchIndex && body.batchCount) {
+            const pct = Math.max(0, Math.min(100, Math.round((body.batchIndex / body.batchCount) * 100)));
+            return `Batch ${body.batchIndex}/${body.batchCount} · ${pct}%`;
+        }
+        if (body.phase) return String(body.phase);
+        return null;
+    }, []);
 
     const {
         feedbacks,
@@ -97,14 +119,6 @@ export default function DashboardPage() {
     }, [getGroupedFeedbacks]);
 
     useEffect(() => {
-        const newCollapsed = prAndPushFeedbacks.reduce((acc, fb) => {
-            acc[fb.id] = fb.id in collapsedFeedbacks ? collapsedFeedbacks[fb.id] : true;
-            return acc;
-        }, {});
-        setCollapsedFeedbacks(newCollapsed);
-    }, [prAndPushFeedbacks]);
-
-    useEffect(() => {
         if (didFetchRef.current) return;
         didFetchRef.current = true;
 
@@ -160,7 +174,7 @@ export default function DashboardPage() {
                     const body = JSON.parse(msg.body);
 
                     if (body.stage && body.status !== "Done") {
-                        setPopup({ visible: true, stage: body.stage, prId: null });
+                        setPopup({ visible: true, stage: body.stage, prId: null, progress: formatUnifiedProgressLabel(body) || formatProgressLabel(body) });
                     } else if (body.status === "Done") {
                         await refresh();
 
@@ -172,7 +186,7 @@ export default function DashboardPage() {
                             });
                         }
 
-                        setPopup({ visible: true, stage: "Done", prId: body.prId || null });
+                        setPopup({ visible: true, stage: "Done", prId: body.prId || null, progress: null });
 
                         setTimeout(() => {
                             setPopup({ visible: false, stage: null, prId: null });
@@ -192,7 +206,7 @@ export default function DashboardPage() {
         client.activate();
 
         return () => client.deactivate();
-    }, [user, error, loading, refresh, setError]);
+    }, [user, error, loading, refresh, setError, formatProgressLabel, formatUnifiedProgressLabel]);
 
     const handleRetryFeedback = async (feedbackId) => {
         try {
@@ -296,7 +310,14 @@ export default function DashboardPage() {
                                     <div className="relative h-8 w-8">
                                         <div className={`absolute inset-0 rounded-full border-4 border-transparent border-t-current border-r-current animate-spin ${theme === 'light' ? 'text-blue-500' : 'text-purple-400'}`} />
                                     </div>
-                                    <span>{popup.stage}</span>
+                                    <div className="flex flex-col items-start">
+                                        <span>{popup.stage}</span>
+                                        {popup.progress && (
+                                            <span className={`text-xs ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'}`}>
+                                                {popup.progress}
+                                            </span>
+                                        )}
+                                    </div>
                                 </>
                             ) : (
                                 <>

@@ -31,6 +31,11 @@ public class BitbucketSourceControlService implements SourceControlService {
     }
 
     @Override
+    public List<FileData> getAllRepositoryFilesForProjectAnalysis(String repoFullName, String branch, String username) {
+        return bitbucketService.getAllRepositoryFilesForProjectAnalysis(repoFullName, branch, username);
+    }
+
+    @Override
     public ProjectAuditData collectProjectAuditData(String repoFullName, String branch, String username) {
         return bitbucketService.collectProjectAuditData(repoFullName, branch, username);
     }

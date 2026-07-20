@@ -130,12 +130,14 @@ public class GithubSourceControlService implements SourceControlService {
                 log.debug("Could not fetch GitHub file {}: {}", path, e.getMessage());
             }
 
-            if (files.size() >= ReviewConstants.MAX_FILES_FOR_PROJECT_ANALYSIS) {
-                break;
-            }
         }
 
         return files;
+    }
+
+    @Override
+    public List<FileData> getAllRepositoryFilesForProjectAnalysis(String repoFullName, String branch, String username) {
+        return getAllRepositoryFiles(repoFullName, branch, username);
     }
 
     @Override

@@ -13,19 +13,39 @@ public final class PriceConstants {
     public static final double DEFAULT_INPUT_PER_1M  = 2.50;
     public static final double DEFAULT_OUTPUT_PER_1M = 10.00;
 
-    // GPT-4o-mini: $0.15 input / $0.60 output per 1M tokens
+    // GPT-4o mini: $0.15 input / $0.60 output per 1M tokens
     public static final double OPENAI_GPT4O_MINI_INPUT_PER_1M  = 0.15;
     public static final double OPENAI_GPT4O_MINI_OUTPUT_PER_1M = 0.60;
 
-    // GPT-5.2 (latest): $1.75 input / $14.00 output per 1M tokens
-    public static final double OPENAI_GPT5_2_INPUT_PER_1M      = 1.75;
-    public static final double OPENAI_GPT5_2_OUTPUT_PER_1M     = 14.00;
+    // GPT-5.6 Luna: $2.00 input / $12.00 output per 1M tokens
+    public static final double OPENAI_GPT5_6_LUNA_INPUT_PER_1M  = 2.00;
+    public static final double OPENAI_GPT5_6_LUNA_OUTPUT_PER_1M = 12.00;
 
-    // Claude Sonnet 4.5: $3.00 input / $15.00 output per 1M tokens
+    // GPT-5.6 Terra: $5.00 input / $30.00 output per 1M tokens
+    public static final double OPENAI_GPT5_6_TERRA_INPUT_PER_1M  = 5.00;
+    public static final double OPENAI_GPT5_6_TERRA_OUTPUT_PER_1M = 30.00;
+
+    // GPT-5.6 Sol: $10.00 input / $60.00 output per 1M tokens
+    public static final double OPENAI_GPT5_6_SOL_INPUT_PER_1M  = 10.00;
+    public static final double OPENAI_GPT5_6_SOL_OUTPUT_PER_1M = 60.00;
+
+    // GPT-5.5: $12.50 input / $75.00 output per 1M tokens
+    public static final double OPENAI_GPT5_5_INPUT_PER_1M  = 12.50;
+    public static final double OPENAI_GPT5_5_OUTPUT_PER_1M = 75.00;
+
+    // GPT-5.4: $5.00 input / $30.00 output per 1M tokens
+    public static final double OPENAI_GPT5_4_INPUT_PER_1M  = 5.00;
+    public static final double OPENAI_GPT5_4_OUTPUT_PER_1M = 30.00;
+
+    // GPT-5.2 is kept as a fallback legacy value for older configured models
+    public static final double OPENAI_GPT5_2_INPUT_PER_1M  = 1.75;
+    public static final double OPENAI_GPT5_2_OUTPUT_PER_1M = 14.00;
+
+    // Claude Sonnet 4.5 / 4.6: $3.00 input / $15.00 output per 1M tokens
     public static final double ANTHROPIC_CLAUDE_SONNET_INPUT_PER_1M  = 3.00;
     public static final double ANTHROPIC_CLAUDE_SONNET_OUTPUT_PER_1M = 15.00;
 
-    // Claude Opus 4.5/4.6: $5.00 input / $25.00 output per 1M tokens
+    // Claude Opus 4.5 / 4.6 / 4.7: $5.00 input / $25.00 output per 1M tokens
     public static final double ANTHROPIC_CLAUDE_OPUS_INPUT_PER_1M    = 5.00;
     public static final double ANTHROPIC_CLAUDE_OPUS_OUTPUT_PER_1M   = 25.00;
 
@@ -61,21 +81,22 @@ public final class PriceConstants {
 
         if (aiNameLower.contains("openai") || aiNameLower.contains("chatgpt")
                 || aiNameLower.contains("gpt")) {
-            if (modelLower.contains("gpt-4o-mini") || modelLower.contains("4o-mini"))
-                return OPENAI_GPT4O_MINI_INPUT_PER_1M;
-            if (modelLower.contains("gpt-5.2") || modelLower.contains("5.2")
-                    || modelLower.contains("latest"))
-                return OPENAI_GPT5_2_INPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-4o-mini", "4o-mini")) return OPENAI_GPT4O_MINI_INPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.6-sol", "5.6-sol")) return OPENAI_GPT5_6_SOL_INPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.6-terra", "5.6-terra")) return OPENAI_GPT5_6_TERRA_INPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.6-luna", "5.6-luna")) return OPENAI_GPT5_6_LUNA_INPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.5", "5.5")) return OPENAI_GPT5_5_INPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.4", "5.4")) return OPENAI_GPT5_4_INPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.2", "5.2", "latest")) return OPENAI_GPT5_2_INPUT_PER_1M;
             return DEFAULT_INPUT_PER_1M;
         }
 
         if (aiNameLower.contains("gemini") || aiNameLower.contains("google")) {
-            if (modelLower.contains("deep-think") || modelLower.contains("deepthink"))
+            if (matchesAny(modelLower, "deep-think", "deepthink"))
                 return GEMINI_3_DEEP_THINK_INPUT_PER_1M;
-            if (modelLower.contains("3-pro") || modelLower.contains("3 pro"))
+            if (matchesAny(modelLower, "gemini-3.1-pro-preview", "gemini-3.1-pro", "3.1-pro", "3.1 pro"))
                 return GEMINI_3_PRO_INPUT_PER_1M;
-            if (modelLower.contains("3-flash") || modelLower.contains("3 flash")
-                    || modelLower.contains("3flash"))
+            if (matchesAny(modelLower, "gemini-3-flash-preview", "3-flash", "3 flash", "3flash"))
                 return GEMINI_3_FLASH_INPUT_PER_1M;
 
             //default gemini
@@ -95,21 +116,22 @@ public final class PriceConstants {
 
         if (aiNameLower.contains("openai") || aiNameLower.contains("chatgpt")
                 || aiNameLower.contains("gpt")) {
-            if (modelLower.contains("gpt-4o-mini") || modelLower.contains("4o-mini"))
-                return OPENAI_GPT4O_MINI_OUTPUT_PER_1M;
-            if (modelLower.contains("gpt-5.2") || modelLower.contains("5.2")
-                    || modelLower.contains("latest"))
-                return OPENAI_GPT5_2_OUTPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-4o-mini", "4o-mini")) return OPENAI_GPT4O_MINI_OUTPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.6-sol", "5.6-sol")) return OPENAI_GPT5_6_SOL_OUTPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.6-terra", "5.6-terra")) return OPENAI_GPT5_6_TERRA_OUTPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.6-luna", "5.6-luna")) return OPENAI_GPT5_6_LUNA_OUTPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.5", "5.5")) return OPENAI_GPT5_5_OUTPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.4", "5.4")) return OPENAI_GPT5_4_OUTPUT_PER_1M;
+            if (matchesAny(modelLower, "gpt-5.2", "5.2", "latest")) return OPENAI_GPT5_2_OUTPUT_PER_1M;
             return DEFAULT_OUTPUT_PER_1M;
         }
 
         if (aiNameLower.contains("gemini") || aiNameLower.contains("google")) {
-            if (modelLower.contains("deep-think") || modelLower.contains("deepthink"))
+            if (matchesAny(modelLower, "deep-think", "deepthink"))
                 return GEMINI_3_DEEP_THINK_OUTPUT_PER_1M;
-            if (modelLower.contains("3-pro") || modelLower.contains("3 pro"))
+            if (matchesAny(modelLower, "gemini-3.1-pro-preview", "gemini-3.1-pro", "3.1-pro", "3.1 pro"))
                 return GEMINI_3_PRO_OUTPUT_PER_1M;
-            if (modelLower.contains("3-flash") || modelLower.contains("3 flash")
-                    || modelLower.contains("3flash"))
+            if (matchesAny(modelLower, "gemini-3-flash-preview", "3-flash", "3 flash", "3flash"))
                 return GEMINI_3_FLASH_OUTPUT_PER_1M;
             return GEMINI_3_FLASH_OUTPUT_PER_1M;
         }
@@ -142,5 +164,14 @@ public final class PriceConstants {
 
     private PriceConstants() {
         throw new UnsupportedOperationException("Constants class - cannot be instantiated");
+    }
+
+    private static boolean matchesAny(String value, String... needles) {
+        for (String needle : needles) {
+            if (value.contains(needle)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

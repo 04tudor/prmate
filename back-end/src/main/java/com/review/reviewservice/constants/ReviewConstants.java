@@ -13,7 +13,19 @@ public final class ReviewConstants {
 
     public static final int REVIEW_MAX_TOKENS = 8192;
 
-    public static final int MAX_FILES_FOR_PROJECT_ANALYSIS = 200;
+    public static final int PROJECT_ANALYSIS_MAX_BATCH_FILES = 24;
+
+    public static final int PROJECT_ANALYSIS_MAX_BATCH_CHARS = 65_000;
+
+    public static final int PROJECT_ANALYSIS_MAX_REDUCTION_GROUP_SIZE = 4;
+
+    public static final int PROJECT_ANALYSIS_MAX_REDUCTION_BATCHES = 8;
+
+    public static final int PROJECT_ANALYSIS_MAX_SYNTHESIS_INPUT_CHARS = 110_000;
+
+    public static final int PROJECT_ANALYSIS_SPECIALIST_MAX_FILES = 20;
+
+    public static final int PROJECT_ANALYSIS_SPECIALIST_MAX_CHARS = 55_000;
 
     public static final long MAX_FILE_SIZE_BYTES = 100_000L;
 

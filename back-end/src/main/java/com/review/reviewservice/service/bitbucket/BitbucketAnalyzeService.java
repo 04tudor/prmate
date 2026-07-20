@@ -86,8 +86,7 @@ public class BitbucketAnalyzeService {
             HttpHeaders headers = apiClient.createAuthHeaders(accessToken);
             HttpEntity<Void> request = new HttpEntity<>(headers);
 
-            String url = String.format("%s/repositories/%s/src/%s/%s",
-                    apiClient.getApiUrl(), repoFullName, ref, path);
+            String url = BitbucketUrlUtils.buildSrcUrl(apiClient.getApiUrl(), repoFullName, ref, path);
 
             while (url != null) {
                 ResponseEntity<String> response = apiClient.exchange(

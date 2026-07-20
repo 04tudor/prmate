@@ -202,8 +202,28 @@ public class BitbucketFileService {
         }
 
         return filterRelevantFiles(allFiles).stream()
-                .limit(ReviewConstants.MAX_FILES_FOR_PROJECT_ANALYSIS)
                 .collect(Collectors.toList());
+    }
+
+    public List<FileData> getAllRepositoryFilesForProjectAnalysis(String repoFullName, String branch,
+                                                                  String username, String defaultBranch) {
+        List<FileData> allFiles = new ArrayList<>();
+
+        try {
+            String accessToken = apiClient.getFreshAccessToken(username);
+            HttpHeaders headers = apiClient.createAuthHeaders(accessToken);
+            HttpEntity<Void> request = new HttpEntity<>(headers);
+
+            String targetRef = (branch == null || branch.isBlank()) ? defaultBranch : branch;
+
+            fetchDirectoryContents(repoFullName, targetRef, "", allFiles, request, username);
+
+        } catch (Exception e) {
+            log.error("Error fetching repository files for {}: {}", repoFullName, e.getMessage(), e);
+            throw new RuntimeException("Failed to fetch repository files", e);
+        }
+
+        return filterRelevantFilesWithoutLimit(allFiles);
     }
 
     public String fetchFileContent(String repoFullName, String ref, String filePath, String username) {
@@ -211,8 +231,7 @@ public class BitbucketFileService {
         HttpHeaders headers = apiClient.createAuthHeaders(accessToken);
         HttpEntity<Void> request = new HttpEntity<>(headers);
 
-        String url = String.format("%s/repositories/%s/src/%s/%s",
-                apiClient.getApiUrl(), repoFullName, ref, filePath);
+        String url = BitbucketUrlUtils.buildSrcUrl(apiClient.getApiUrl(), repoFullName, ref, filePath);
 
         ResponseEntity<String> response = apiClient.exchange(
                 URI.create(url), HttpMethod.GET, request);
@@ -294,8 +313,7 @@ public class BitbucketFileService {
     private void fetchDirectoryContents(String repoFullName, String ref, String path,
                                         List<FileData> allFiles, HttpEntity<Void> request, String username) {
         try {
-            String url = String.format("%s/repositories/%s/src/%s/%s",
-                    apiClient.getApiUrl(), repoFullName, ref, path);
+            String url = BitbucketUrlUtils.buildSrcUrl(apiClient.getApiUrl(), repoFullName, ref, path);
 
             while (url != null) {
                 ResponseEntity<String> response = apiClient.exchange(
@@ -351,6 +369,21 @@ public class BitbucketFileService {
                 .filter(file -> ReviewConstants.IGNORED_PATHS.stream()
                         .noneMatch(path -> file.getPath().contains(path)))
                 .limit(ReviewConstants.MAX_FILES_FOR_REVIEW)
+                .collect(Collectors.toList());
+    }
+
+    List<FileData> filterRelevantFilesWithoutLimit(List<FileData> allFiles) {
+        if (allFiles.isEmpty()) return allFiles;
+
+        return allFiles.stream()
+                .filter(file -> file.getContent() != null && !file.getContent().isBlank())
+                .filter(file -> file.getContent().length() <= ReviewConstants.MAX_FILE_SIZE_BYTES)
+                .filter(file -> ReviewConstants.RELEVANT_CODE_EXTENSIONS.stream()
+                        .anyMatch(ext -> file.getPath().toLowerCase().endsWith(ext)))
+                .filter(file -> ReviewConstants.IGNORED_FILE_NAMES.stream()
+                        .noneMatch(ignored -> file.getPath().contains(ignored)))
+                .filter(file -> ReviewConstants.IGNORED_PATHS.stream()
+                        .noneMatch(path -> file.getPath().contains(path)))
                 .collect(Collectors.toList());
     }
 

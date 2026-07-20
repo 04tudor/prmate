@@ -116,6 +116,11 @@ public class BitbucketService {
         return fileService.getAllRepositoryFiles(repoFullName, branch, username, defaultBranch);
     }
 
+    public List<FileData> getAllRepositoryFilesForProjectAnalysis(String repoFullName, String branch, String username) {
+        String defaultBranch = repositoryService.getDefaultBranch(repoFullName, username);
+        return fileService.getAllRepositoryFilesForProjectAnalysis(repoFullName, branch, username, defaultBranch);
+    }
+
 
     public void postCommentToPullRequest(BitbucketPullRequestPayload payload, String comment, String username) {
         try {
@@ -278,8 +283,7 @@ public class BitbucketService {
                 FileInfo newFile = entry.getNewFile();
 
                 if (newFile != null && newFile.getPath() != null) {
-                    String fileUrl = String.format(
-                            "%s/repositories/%s/src/%s/%s",
+                    String fileUrl = BitbucketUrlUtils.buildSrcUrl(
                             apiClient.getApiUrl(),
                             repoFullName,
                             commitHash,

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.dto.ai.MessageDto;
 import com.review.reviewservice.exceptions.CodeReviewServiceException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.http.*;
 import org.springframework.web.client.RestTemplate;
 import java.util.List;
@@ -25,18 +26,22 @@ public class ChatGptStrategy implements AiProviderStrategy {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(apiKey);
-        ObjectNode body = objectMapper.createObjectNode();
-        body.set("messages", buildMessages(systemPrompt, history));
-        body.put("model", model);
-        addTokenLimit(body, model);
+        boolean useResponsesApi = usesResponsesApi(model);
+        ObjectNode body = useResponsesApi
+                ? buildResponsesChatBody(model, systemPrompt, history)
+                : buildChatCompletionsChatBody(model, systemPrompt, history);
+        String targetUrl = useResponsesApi ? resolveResponsesApiUrl() : apiUrl;
         try {
-            HttpEntity<String> request = new HttpEntity<>(body.toString(), headers);
-            ResponseEntity<String> response = restTemplate.exchange(apiUrl, HttpMethod.POST, request, String.class);
+            String requestBody = body.toString();
+            HttpEntity<String> request = new HttpEntity<>(requestBody, headers);
+            ResponseEntity<String> response = restTemplate.exchange(targetUrl, HttpMethod.POST, request, String.class);
             String bodyStr = response.getBody();
             if (bodyStr == null || bodyStr.isBlank()) {
                 throw new CodeReviewServiceException("Empty response from ChatGPT");
             }
             return bodyStr;
+        } catch (RestClientResponseException e) {
+            throw new CodeReviewServiceException(buildApiErrorMessage("chat", model, requestBodySize(body), e), e);
         } catch (Exception e) {
             throw new CodeReviewServiceException("Error calling ChatGPT", e);
         }
@@ -47,23 +52,22 @@ public class ChatGptStrategy implements AiProviderStrategy {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(apiKey);
-        ObjectNode body = objectMapper.createObjectNode();
-        ArrayNode messages = objectMapper.createArrayNode();
-        messages.add(objectMapper.createObjectNode().put("role", "system").put("content", systemPrompt));
-        for (String fileMsg : fileContents) {
-            messages.add(objectMapper.createObjectNode().put("role", "user").put("content", fileMsg));
-        }
-        body.set("messages", messages);
-        body.put("model", model);
-        addTokenLimit(body, model);
+        boolean useResponsesApi = usesResponsesApi(model);
+        ObjectNode body = useResponsesApi
+                ? buildResponsesReviewBody(model, systemPrompt, fileContents)
+                : buildChatCompletionsReviewBody(model, systemPrompt, fileContents);
+        String targetUrl = useResponsesApi ? resolveResponsesApiUrl() : apiUrl;
         try {
-            HttpEntity<String> request = new HttpEntity<>(body.toString(), headers);
-            ResponseEntity<String> response = restTemplate.exchange(apiUrl, HttpMethod.POST, request, String.class);
+            String requestBody = body.toString();
+            HttpEntity<String> request = new HttpEntity<>(requestBody, headers);
+            ResponseEntity<String> response = restTemplate.exchange(targetUrl, HttpMethod.POST, request, String.class);
             String bodyStr = response.getBody();
             if (bodyStr == null || bodyStr.isBlank()) {
                 throw new CodeReviewServiceException("Empty response from ChatGPT");
             }
             return bodyStr;
+        } catch (RestClientResponseException e) {
+            throw new CodeReviewServiceException(buildApiErrorMessage("review", model, requestBodySize(body), e), e);
         } catch (Exception e) {
             throw new CodeReviewServiceException("Error calling ChatGPT", e);
         }
@@ -94,12 +98,68 @@ public class ChatGptStrategy implements AiProviderStrategy {
         return messages;
     }
 
+    private ObjectNode buildChatCompletionsChatBody(String model, String systemPrompt, List<MessageDto> history) {
+        ObjectNode body = objectMapper.createObjectNode();
+        body.set("messages", buildMessages(systemPrompt, history));
+        body.put("model", model);
+        addTokenLimit(body, model);
+        return body;
+    }
+
+    private ObjectNode buildResponsesChatBody(String model, String systemPrompt, List<MessageDto> history) {
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("model", model);
+        body.put("instructions", systemPrompt);
+        body.put("max_output_tokens", DEFAULT_MAX_TOKENS);
+        body.put("input", buildResponsesChatInput(history));
+        return body;
+    }
+
+    private String buildResponsesChatInput(List<MessageDto> history) {
+        StringBuilder input = new StringBuilder();
+        for (MessageDto msg : history) {
+            if (msg == null || msg.role() == null || msg.content() == null || msg.content().isBlank()) {
+                continue;
+            }
+            input.append(msg.role()).append(": ").append(msg.content()).append("\n");
+        }
+        return input.toString().trim();
+    }
+
     private void addTokenLimit(ObjectNode body, String model) {
         if (usesMaxCompletionTokens(model)) {
             body.put("max_completion_tokens", DEFAULT_MAX_TOKENS);
             return;
         }
         body.put("max_tokens", DEFAULT_MAX_TOKENS);
+    }
+
+    private ObjectNode buildChatCompletionsReviewBody(String model, String systemPrompt, List<String> fileContents) {
+        ObjectNode body = objectMapper.createObjectNode();
+        ArrayNode messages = objectMapper.createArrayNode();
+        messages.add(objectMapper.createObjectNode().put("role", "system").put("content", systemPrompt));
+        for (String fileMsg : fileContents) {
+            messages.add(objectMapper.createObjectNode().put("role", "user").put("content", fileMsg));
+        }
+        body.set("messages", messages);
+        body.put("model", model);
+        addTokenLimit(body, model);
+        return body;
+    }
+
+    private ObjectNode buildResponsesReviewBody(String model, String systemPrompt, List<String> fileContents) {
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("model", model);
+        body.put("instructions", systemPrompt);
+        body.put("max_output_tokens", DEFAULT_MAX_TOKENS);
+
+        StringBuilder input = new StringBuilder();
+        for (int i = 0; i < fileContents.size(); i++) {
+            input.append("File payload ").append(i + 1).append("\n");
+            input.append(fileContents.get(i)).append("\n\n");
+        }
+        body.put("input", input.toString().trim());
+        return body;
     }
 
     private boolean usesMaxCompletionTokens(String model) {
@@ -111,5 +171,45 @@ public class ChatGptStrategy implements AiProviderStrategy {
                 || normalizedModel.startsWith("o1")
                 || normalizedModel.startsWith("o3")
                 || normalizedModel.startsWith("o4");
+    }
+
+    private boolean usesResponsesApi(String model) {
+        if (model == null) {
+            return false;
+        }
+        String normalizedModel = model.toLowerCase();
+        return normalizedModel.startsWith("gpt-5")
+                || normalizedModel.startsWith("o1")
+                || normalizedModel.startsWith("o3")
+                || normalizedModel.startsWith("o4");
+    }
+
+    private String resolveResponsesApiUrl() {
+        if (apiUrl == null || apiUrl.isBlank()) {
+            return "https://api.openai.com/v1/responses";
+        }
+        if (apiUrl.contains("/chat/completions")) {
+            return apiUrl.replace("/chat/completions", "/responses");
+        }
+        if (apiUrl.endsWith("/")) {
+            return apiUrl + "responses";
+        }
+        return apiUrl + "/responses";
+    }
+
+    private int requestBodySize(ObjectNode body) {
+        return body == null ? 0 : body.toString().length();
+    }
+
+    private String buildApiErrorMessage(String operation, String model, int requestBodyChars, RestClientResponseException exception) {
+        String responseBody = exception.getResponseBodyAsString();
+        String responseSnippet = responseBody == null || responseBody.isBlank()
+                ? "[no body]"
+                : responseBody.substring(0, Math.min(responseBody.length(), 500));
+
+        return "ChatGPT " + operation + " failed with " + exception.getStatusCode().value()
+                + " for model " + model
+                + " (requestBodyChars=" + requestBodyChars + "): "
+                + responseSnippet;
     }
 }

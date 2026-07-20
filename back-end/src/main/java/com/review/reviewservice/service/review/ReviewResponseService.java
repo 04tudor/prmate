@@ -67,6 +67,13 @@ public class ReviewResponseService {
                         usage.path("output_tokens").asInt(0)
                 };
             } else {
+                if (isOpenAiResponsesApiResponse(root)) {
+                    JsonNode usage = root.path("usage");
+                    return new int[]{
+                            usage.path("input_tokens").asInt(0),
+                            usage.path("output_tokens").asInt(0)
+                    };
+                }
                 JsonNode usage = root.path("usage");
                 return new int[]{
                         usage.path("prompt_tokens").asInt(0),
@@ -99,6 +106,10 @@ public class ReviewResponseService {
             if (aiName.equalsIgnoreCase(StringConstants.ANTHROPIC)) {
                 return "max_tokens".equalsIgnoreCase(root.path("stop_reason").asText());
             }
+            if (isOpenAiResponsesApiResponse(root)) {
+                return "incomplete".equalsIgnoreCase(root.path("status").asText())
+                        && "max_output_tokens".equalsIgnoreCase(root.path("incomplete_details").path("reason").asText());
+            }
             return "length".equalsIgnoreCase(
                     root.path("choices").path(0).path("finish_reason").asText()
             );
@@ -118,11 +129,51 @@ public class ReviewResponseService {
             if (aiName.equalsIgnoreCase(StringConstants.ANTHROPIC)) {
                 return AnthropicResponseParser.extractText(root);
             }
+            if (isOpenAiResponsesApiResponse(root)) {
+                return extractOpenAiResponsesContent(root);
+            }
             return root.path("choices").path(0).path("message").path("content").asText("");
         } catch (Exception e) {
             log.error("Failed to extract content for {}: {}", aiName, e.getMessage());
             return "";
         }
+    }
+
+    private boolean isOpenAiResponsesApiResponse(JsonNode root) {
+        return "response".equalsIgnoreCase(root.path("object").asText())
+                || root.has("output");
+    }
+
+    private String extractOpenAiResponsesContent(JsonNode root) {
+        JsonNode output = root.path("output");
+        if (!output.isArray()) {
+            return "";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode item : output) {
+            if (!"message".equalsIgnoreCase(item.path("type").asText())) {
+                continue;
+            }
+
+            JsonNode content = item.path("content");
+            if (!content.isArray()) {
+                continue;
+            }
+
+            for (JsonNode part : content) {
+                if ("output_text".equalsIgnoreCase(part.path("type").asText())) {
+                    String text = part.path("text").asText("");
+                    if (!text.isBlank()) {
+                        if (!sb.isEmpty()) {
+                            sb.append("\n");
+                        }
+                        sb.append(text);
+                    }
+                }
+            }
+        }
+        return sb.toString();
     }
 
     private List<InlineComment> parseInlineComments(String content) {

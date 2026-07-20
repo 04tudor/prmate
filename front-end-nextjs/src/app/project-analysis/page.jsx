@@ -44,6 +44,28 @@ export default function ProjectAnalysisPage() {
   const router = useRouter();
   const didFetchRef = useRef(false);
   const fetchedIdsRef = useRef(new Set());
+  const formatUnifiedProgressLabel = useCallback((body) => {
+    if (!body) return null;
+    const progressIndex = body.progressIndex ?? body.batchIndex ?? body.groupIndex;
+    const progressTotal = body.progressTotal ?? body.batchCount ?? body.groupCount;
+    if (Number.isFinite(progressIndex) && Number.isFinite(progressTotal) && progressTotal > 0) {
+      const pct = Math.max(0, Math.min(100, Math.round((progressIndex / progressTotal) * 100)));
+      const label = body.progressLabel || (body.groupIndex ? 'Group' : 'Batch');
+      return `${label} ${progressIndex}/${progressTotal} (${pct}%)`;
+    }
+    if (body.phase) return String(body.phase);
+    return null;
+  }, []);
+
+  const formatProgressLabel = useCallback((body) => {
+    if (!body) return null;
+    if (body.batchIndex && body.batchCount) {
+      const pct = Math.max(0, Math.min(100, Math.round((body.batchIndex / body.batchCount) * 100)));
+      return `Batch ${body.batchIndex}/${body.batchCount} · ${pct}%`;
+    }
+    if (body.phase) return String(body.phase);
+    return null;
+  }, []);
 
   const {
     feedbacks,
@@ -357,13 +379,13 @@ export default function ProjectAnalysisPage() {
           const body = JSON.parse(msg.body);
 
           if (body.stage && body.status !== 'Done') {
-            setPopup({ visible: true, stage: body.stage, prId: null });
+            setPopup({ visible: true, stage: body.stage, prId: null, progress: formatUnifiedProgressLabel(body) || formatProgressLabel(body) });
           } else if (body.status === 'Done') {
             await refresh();
             if (body.feedbackId) {
               setRetryingFeedbacks(prev => { const s = new Set(prev); s.delete(body.feedbackId); return s; });
             }
-            setPopup({ visible: true, stage: 'Done', prId: body.prId || null });
+            setPopup({ visible: true, stage: 'Done', prId: body.prId || null, progress: null });
 
             setTimeout(() => {
               setPopup({ visible: false, stage: null, prId: null });
@@ -385,7 +407,7 @@ export default function ProjectAnalysisPage() {
     return () => {
       client.deactivate();
     };
-  }, [user, error, loading, refresh]);
+  }, [user, error, loading, refresh, formatProgressLabel, formatUnifiedProgressLabel]);
 
   if (loading) {
     return (
@@ -458,7 +480,14 @@ export default function ProjectAnalysisPage() {
                               theme === 'light' ? 'text-blue-500' : 'text-purple-400'
                           }`} />
                         </div>
-                        <span>{popup.stage}</span>
+                        <div className="flex flex-col items-start">
+                          <span>{popup.stage}</span>
+                          {popup.progress && (
+                              <span className={`text-xs ${theme === 'light' ? 'text-gray-500' : 'text-gray-400'}`}>
+                                {popup.progress}
+                              </span>
+                          )}
+                        </div>
                       </>
                   ) : (
                       <>
