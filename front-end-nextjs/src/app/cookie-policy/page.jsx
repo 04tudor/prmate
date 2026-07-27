@@ -86,13 +86,19 @@ const SECTIONS = [
 
 export default function CookiePolicyPage({ user, onLogout }) {
     const { theme, setTheme } = useTheme();
-    const [mounted, setMounted] = useState(false);
+    const [hydrated, setHydrated] = useState(false);
     const [consent, setConsent] = useState(null);
     const [saved,   setSaved]   = useState(false);
 
     useEffect(() => {
-        setMounted(true);
-        setConsent(localStorage.getItem(STORAGE_KEY));
+        const hydrationFrame = window.requestAnimationFrame(() => {
+            setHydrated(true);
+            setConsent(localStorage.getItem(STORAGE_KEY));
+        });
+
+        return () => {
+            window.cancelAnimationFrame(hydrationFrame);
+        };
     }, []);
 
     const handleSave = (granted) => {
@@ -103,7 +109,7 @@ export default function CookiePolicyPage({ user, onLogout }) {
         setTimeout(() => setSaved(false), 2500);
     };
 
-    if (!mounted) return null;
+    if (!hydrated) return null;
 
     const t = theme === 'light';
 
@@ -164,7 +170,7 @@ export default function CookiePolicyPage({ user, onLogout }) {
                                 {user.avatar
                                     ? <img src={user.avatar} alt="avatar" className={`w-9 h-9 rounded-full object-cover border-2 ${t ? 'border-blue-600' : 'border-purple-600'}`} />
                                     : <div className={`w-9 h-9 ${t ? 'bg-blue-600' : 'bg-purple-600'} text-white rounded-full flex items-center justify-center text-base font-bold`}>
-                                        {(user.name?.[0] || user.username[0]).toUpperCase()}
+                                        {(user.name?.[0] || user.username?.[0] || '?').toUpperCase()}
                                     </div>
                                 }
                             </Link>

@@ -22,17 +22,27 @@ function pushConsent(granted) {
 export default function ConsentBanner() {
     const { theme } = useTheme();
     const [visible, setVisible] = useState(false);
-    const [mounted, setMounted] = useState(false);
+    const [hydrated, setHydrated] = useState(false);
     const [leaving, setLeaving] = useState(false);
 
     useEffect(() => {
-        setMounted(true);
+        const hydrationFrame = window.requestAnimationFrame(() => {
+            setHydrated(true);
+        });
         const saved = localStorage.getItem(STORAGE_KEY);
+        let visibilityTimer = null;
         if (!saved) {
-            setTimeout(() => setVisible(true), 800);
+            visibilityTimer = window.setTimeout(() => setVisible(true), 800);
         } else {
             pushConsent(saved === 'granted');
         }
+
+        return () => {
+            window.cancelAnimationFrame(hydrationFrame);
+            if (visibilityTimer !== null) {
+                window.clearTimeout(visibilityTimer);
+            }
+        };
     }, []);
 
     const dismiss = (granted) => {
@@ -45,7 +55,7 @@ export default function ConsentBanner() {
         }, 350);
     };
 
-    if (!mounted || !visible) return null;
+    if (!hydrated || !visible) return null;
 
     const t = theme === 'light';
     const gradient   = t ? 'from-blue-400 to-blue-600'   : 'from-purple-400 to-blue-500';

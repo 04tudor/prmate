@@ -3,6 +3,7 @@ import Script from 'next/script';
 export default function GoogleTagManager() {
     return (
         <Script
+            id="google-tag-manager"
             strategy="afterInteractive"
             dangerouslySetInnerHTML={{
                 __html: `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':

@@ -37,9 +37,9 @@ public class OAuth2RedirectFilter extends OncePerRequestFilter {
                     session.setAttribute("REDIRECT_AFTER_LOGIN", redirectPath);
                     try {
                         Cookie redirectCookie = new Cookie("OAUTH_REDIRECT", URLEncoder.encode(redirectPath, StandardCharsets.UTF_8));
-                        redirectCookie.setPath("/api");
+                        redirectCookie.setPath("/");
                         redirectCookie.setMaxAge(300);
-                        redirectCookie.setSecure(true);
+                        redirectCookie.setSecure(request.isSecure());
                         redirectCookie.setHttpOnly(true);
                         response.addCookie(redirectCookie);
                     } catch (Exception e) {

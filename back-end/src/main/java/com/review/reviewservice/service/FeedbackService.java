@@ -29,9 +29,12 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class FeedbackService {
 
-    public FeedbackDto getFeedbackById(Long id) {
+    public FeedbackDto getFeedbackById(Long id, String currentUsername) {
         Feedback feedback = feedbackRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Feedback not found: " + id));
+        if (!currentUsername.equals(feedback.getReviewedByUsername())) {
+            throw new IllegalArgumentException("Not authorized to view this feedback");
+        }
         return feedbackMapper.toDto(feedback);
     }
 
@@ -252,6 +255,10 @@ public class FeedbackService {
         feedback.setReviewedByUsername(reviewedByUsername);
         feedback.setRate(rate);
         feedback.setCost(cost);
+        feedback.setStatus(FeedbackStatus.COMPLETED);
+        feedback.setFeedbackType(commitHash != null && !commitHash.isBlank()
+                ? FeedbackType.PUSH_REVIEW
+                : FeedbackType.PR_REVIEW);
         feedback.setCountInlineComments(countInlineComments != null ? countInlineComments : 0);
 
         Feedback saved = feedbackRepository.save(feedback);

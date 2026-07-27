@@ -77,13 +77,16 @@ public class ChatGptStrategy implements AiProviderStrategy {
     public String extractContentFromResponse(String rawJson) {
         try {
             JsonNode root = objectMapper.readTree(rawJson);
+            if (isResponsesApiResponse(root)) {
+                return extractResponsesApiText(root);
+            }
             JsonNode choices = root.path("choices");
             if (choices.isArray() && !choices.isEmpty()) {
                 return choices.get(0).path("message").path("content").asText("");
             }
-            return root.path("choices").get(0).path("text").asText("");
+            return "";
         } catch (Exception e) {
-            return "Error extracting response content from ChatGPT";
+            return "";
         }
     }
 
@@ -199,6 +202,40 @@ public class ChatGptStrategy implements AiProviderStrategy {
 
     private int requestBodySize(ObjectNode body) {
         return body == null ? 0 : body.toString().length();
+    }
+
+    private boolean isResponsesApiResponse(JsonNode root) {
+        return "response".equalsIgnoreCase(root.path("object").asText()) || root.has("output");
+    }
+
+    private String extractResponsesApiText(JsonNode root) {
+        JsonNode output = root.path("output");
+        if (!output.isArray()) {
+            return "";
+        }
+
+        StringBuilder text = new StringBuilder();
+        for (JsonNode item : output) {
+            if (!"message".equalsIgnoreCase(item.path("type").asText())) {
+                continue;
+            }
+            JsonNode content = item.path("content");
+            if (!content.isArray()) {
+                continue;
+            }
+            for (JsonNode part : content) {
+                if ("output_text".equalsIgnoreCase(part.path("type").asText())) {
+                    String partText = part.path("text").asText("");
+                    if (!partText.isBlank()) {
+                        if (!text.isEmpty()) {
+                            text.append("\n");
+                        }
+                        text.append(partText);
+                    }
+                }
+            }
+        }
+        return text.toString();
     }
 
     private String buildApiErrorMessage(String operation, String model, int requestBodyChars, RestClientResponseException exception) {

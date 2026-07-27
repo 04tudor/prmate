@@ -93,11 +93,14 @@ public class GeminiStrategy implements AiProviderStrategy {
             JsonNode candidates = root.path("candidates");
             if (candidates.isArray() && !candidates.isEmpty()) {
                 JsonNode candidate = candidates.get(0);
-                return candidate.path("content").path("parts").get(0).path("text").asText("");
+                JsonNode parts = candidate.path("content").path("parts");
+                if (parts.isArray() && !parts.isEmpty()) {
+                    return parts.get(0).path("text").asText("");
+                }
             }
             return "";
         } catch (Exception e) {
-            return "Error extracting response content from Gemini";
+            return "";
         }
     }
 

@@ -167,7 +167,7 @@ export default function HomePage() {
                     {user.avatar
                         ? <img src={user.avatar} alt="avatar" className={`w-9 h-9 rounded-full object-cover border-2 ${t ? 'border-blue-600' : 'border-purple-600'}`} />
                         : <div className={`w-9 h-9 ${t ? 'bg-blue-600' : 'bg-purple-600'} text-white rounded-full flex items-center justify-center text-base font-bold`}>
-                          {(user.name?.[0] || user.username[0]).toUpperCase()}
+                          {(user.name?.[0] || user.username?.[0] || '?').toUpperCase()}
                         </div>}
                   </Link>
                   <button onClick={handleLogout} className={`px-4 py-1.5 text-sm border rounded-full transition-colors ${btnOutline}`}>

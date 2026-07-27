@@ -12,6 +12,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import jakarta.validation.constraints.Min;
 
 import java.time.LocalDateTime;
 
@@ -52,7 +53,7 @@ public class RequestAuditController {
 
     @DeleteMapping("/cleanup")
     public ResponseEntity<String> manualCleanup(
-            @RequestParam(defaultValue = "30") int days) {
+            @RequestParam(defaultValue = "30") @Min(1) int days) {
 
         LocalDateTime threshold = LocalDateTime.now().minusDays(days);
         long deleted = auditService.deleteOlderThan(threshold);

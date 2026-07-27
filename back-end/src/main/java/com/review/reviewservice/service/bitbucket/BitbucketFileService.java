@@ -11,7 +11,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-import java.net.URI;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -234,7 +233,7 @@ public class BitbucketFileService {
         String url = BitbucketUrlUtils.buildSrcUrl(apiClient.getApiUrl(), repoFullName, ref, filePath);
 
         ResponseEntity<String> response = apiClient.exchange(
-                URI.create(url), HttpMethod.GET, request);
+                BitbucketUrlUtils.toUri(url), HttpMethod.GET, request);
 
         return response.getBody();
     }
@@ -287,7 +286,7 @@ public class BitbucketFileService {
 
                 try {
                     ResponseEntity<String> contentResponse = apiClient.exchange(
-                            URI.create(fileUrl),
+                            BitbucketUrlUtils.toUri(fileUrl),
                             HttpMethod.GET,
                             request,
                             String.class
@@ -317,7 +316,7 @@ public class BitbucketFileService {
 
             while (url != null) {
                 ResponseEntity<String> response = apiClient.exchange(
-                        URI.create(url), HttpMethod.GET, request);
+                        BitbucketUrlUtils.toUri(url), HttpMethod.GET, request);
 
                 JsonNode root = apiClient.parseJson(response.getBody());
                 JsonNode values = root.path("values");

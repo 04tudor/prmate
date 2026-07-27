@@ -71,6 +71,15 @@ export default function SettingsPage() {
   const [addModelLoading, setAddModelLoading] = useState(false);
   const [deletingModelId, setDeletingModelId] = useState(null);
 
+  const userIsSuperAdmin = (userData) => {
+    if (!userData) return false;
+    if (typeof userData.isSuperAdmin === 'function') {
+      return userData.isSuperAdmin();
+    }
+    return Array.isArray(userData.roles)
+        && (userData.roles.includes('ROLE_SUPER_ADMIN') || userData.roles.includes('SUPER_ADMIN'));
+  };
+
   useEffect(() => {
     if (didFetchRef.current) return;
     didFetchRef.current = true;
@@ -141,6 +150,7 @@ export default function SettingsPage() {
       setSelectedAiModel(config.aiModelDto || null);
       setReviewEnabled(config.reviewEnabled || false);
       setInlineCommentsEnabled(config.inlineCommentsEnabled ?? true);
+      setAllReviewAspects([...DEFAULT_REVIEW_ASPECTS]);
 
       if (config.reviewAspects && config.reviewAspects.length > 0) {
         const customAspects = config.reviewAspects.filter(a => !DEFAULT_REVIEW_ASPECTS.includes(a));
@@ -309,6 +319,11 @@ export default function SettingsPage() {
       setTimeout(() => setError(null), 3000);
       return;
     }
+    if (reviewEnabled && !selectedAiModel) {
+      setError('Select an AI model before enabling review.');
+      setTimeout(() => setError(null), 3000);
+      return;
+    }
     setIsSaving(true);
     setError(null);
     try {
@@ -351,6 +366,11 @@ export default function SettingsPage() {
   }, [theme]);
 
   const handleAddModel = async () => {
+    if (!userIsSuperAdmin(user)) {
+      setError('Only admins can manage AI models.');
+      setTimeout(() => setError(null), 3000);
+      return;
+    }
     if (!newModelAi.trim() || !newModelModel.trim() || !newModelLabel.trim()) return;
     setAddModelLoading(true);
     try {
@@ -371,6 +391,11 @@ export default function SettingsPage() {
   };
 
   const handleDeleteModel = async (id) => {
+    if (!userIsSuperAdmin(user)) {
+      setError('Only admins can manage AI models.');
+      setTimeout(() => setError(null), 3000);
+      return;
+    }
     if (!window.confirm('Are you sure you want to delete this AI model?')) return;
     setDeletingModelId(id);
     try {
@@ -602,7 +627,7 @@ export default function SettingsPage() {
                   }`}>{aiModels.length} models</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {!providersCollapsed && (
+                  {!providersCollapsed && userIsSuperAdmin(user) && (
                       <button
                           onClick={(e) => { e.stopPropagation(); setShowAddModel(!showAddModel); }}
                           className={`text-xs font-medium px-2.5 py-1 rounded-lg transition ${
@@ -627,7 +652,7 @@ export default function SettingsPage() {
                   <div className="px-4 sm:px-5 pb-4 sm:pb-5 space-y-3">
 
                     {/* Add Model Form */}
-                    {showAddModel && (
+                    {showAddModel && userIsSuperAdmin(user) && (
                         <div className={`p-3 rounded-xl border border-dashed ${
                             theme === 'light' ? 'bg-gray-50 border-gray-300' : 'bg-gray-900/40 border-gray-600'
                         }`}>
@@ -763,8 +788,10 @@ export default function SettingsPage() {
                                         </div>
                                         <button
                                             onClick={() => handleDeleteModel(m.id)}
-                                            disabled={deletingModelId === m.id}
-                                            className="ml-1.5 flex-shrink-0 w-7 h-7 flex items-center justify-center rounded text-red-500 hover:bg-red-100 dark:hover:bg-red-900/30 transition disabled:opacity-30"
+                                            disabled={deletingModelId === m.id || !userIsSuperAdmin(user)}
+                                            className={`ml-1.5 flex-shrink-0 w-7 h-7 items-center justify-center rounded text-red-500 hover:bg-red-100 dark:hover:bg-red-900/30 transition disabled:opacity-30 ${
+                                                userIsSuperAdmin(user) ? 'flex' : 'hidden'
+                                            }`}
                                             title="Delete"
                                         >
                                           {deletingModelId === m.id ? '…' : <Trash2 size={15} />}

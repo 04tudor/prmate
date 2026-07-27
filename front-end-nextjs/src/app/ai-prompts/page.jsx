@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {getUserInfo} from '../../api/user';
@@ -38,15 +38,34 @@ export default function PromptsPage() {
     const router = useRouter();
     const { theme, setTheme } = useTheme();
 
+    const userIsSuperAdmin = (userData) => {
+        if (!userData) return false;
+        if (typeof userData.isSuperAdmin === 'function') {
+            return userData.isSuperAdmin();
+        }
+        return Array.isArray(userData.roles)
+            && (userData.roles.includes('ROLE_SUPER_ADMIN') || userData.roles.includes('SUPER_ADMIN'));
+    };
+
     useEffect(() => {
         async function fetchUser() {
             try {
                 const u = await getUserInfo();
-                if (u && u.username) {
-                    setUser(u);
+                if (!u || !u.username) {
+                    router.push('/dashboard');
+                    return;
                 }
+
+                if (!userIsSuperAdmin(u)) {
+                    setError('Access denied. Super admin privileges required.');
+                    setTimeout(() => router.push('/dashboard'), 2000);
+                    return;
+                }
+
+                setUser(u);
             } catch (err) {
                 console.log('Not logged in');
+                router.push('/dashboard');
             } finally {
                 setLoading(false);
             }
@@ -54,27 +73,7 @@ export default function PromptsPage() {
         fetchUser();
     }, [router]);
 
-    useEffect(() => {
-        if (user) {
-            loadPrompts();
-        }
-    }, [user, selectedPromptKey]);
-
-    useEffect(() => {
-        document.body.className = theme === 'light' ? 'bg-white text-black' : 'bg-black text-white';
-    }, [theme]);
-
-    useEffect(() => {
-        const savedTheme = localStorage.getItem('theme');
-        if (savedTheme && ['light', 'dark'].includes(savedTheme)) {
-            setTheme(savedTheme);
-        } else {
-            setTheme('dark');
-        }
-    }, [setTheme]);
-
-
-    const loadPrompts = async () => {
+    const loadPrompts = useCallback(async () => {
         try {
             const data = await getPromptsByKey(selectedPromptKey);
 
@@ -105,7 +104,26 @@ export default function PromptsPage() {
             setError('Failed to load prompts: ' + err.message);
             setPrompts([]);
         }
-    };
+    }, [selectedPromptKey]);
+
+    useEffect(() => {
+        if (user) {
+            loadPrompts();
+        }
+    }, [user, loadPrompts]);
+
+    useEffect(() => {
+        document.body.className = theme === 'light' ? 'bg-white text-black' : 'bg-black text-white';
+    }, [theme]);
+
+    useEffect(() => {
+        const savedTheme = localStorage.getItem('theme');
+        if (savedTheme && ['light', 'dark'].includes(savedTheme)) {
+            setTheme(savedTheme);
+        } else {
+            setTheme('dark');
+        }
+    }, [setTheme]);
 
     const handlePromptKeyChange = (key) => {
         setSelectedPromptKey(key);

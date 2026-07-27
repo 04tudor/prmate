@@ -42,8 +42,40 @@ export default function ProjectAnalysisPage() {
 
   const { theme, setTheme } = useTheme();
   const router = useRouter();
-  const didFetchRef = useRef(false);
+  const initialLoadInFlightRef = useRef(false);
   const fetchedIdsRef = useRef(new Set());
+  const [initialLoadAttempt, setInitialLoadAttempt] = useState(0);
+  const findMatchingModel = useCallback((targetModel, models = allModels) => {
+    if (!targetModel || !Array.isArray(models) || models.length === 0) {
+      return targetModel ?? null;
+    }
+    if (targetModel.id != null) {
+      const byId = models.find((model) => model.id === targetModel.id);
+      if (byId) {
+        return byId;
+      }
+    }
+    return models.find((model) => model.ai === targetModel.ai && model.model === targetModel.model) || targetModel;
+  }, [allModels]);
+
+  const getModelValue = useCallback((model) => {
+    if (!model) return '';
+    if (model.id != null) return `id:${model.id}`;
+    return `key:${model.ai}::${model.model}`;
+  }, []);
+
+  const parseSelectedModelValue = useCallback((value, models = allModels) => {
+    if (!value) return null;
+    if (value.startsWith('id:')) {
+      const id = value.slice(3);
+      return models.find((model) => String(model.id) === id) || null;
+    }
+    if (value.startsWith('key:')) {
+      const key = value.slice(4);
+      return models.find((model) => `${model.ai}::${model.model}` === key) || null;
+    }
+    return null;
+  }, [allModels]);
   const formatUnifiedProgressLabel = useCallback((body) => {
     if (!body) return null;
     const progressIndex = body.progressIndex ?? body.batchIndex ?? body.groupIndex;
@@ -143,13 +175,40 @@ export default function ProjectAnalysisPage() {
 
   useEffect(() => {
     if (allModels.length > 0 && selectedRepo) {
-      setSelectedModel(selectedRepo.aiModelDto || allModels[0]);
+      setSelectedModel(findMatchingModel(selectedRepo.aiModelDto, allModels) || allModels[0]);
     }
-  }, [allModels, selectedRepo]);
+  }, [allModels, selectedRepo, findMatchingModel]);
+
+  const loadRepositoryConfig = useCallback(async (repoFullName) => {
+    try {
+      setLoadingBranches(true);
+      const config = await getRepositoryByFullName(repoFullName);
+      setSelectedRepo(config);
+
+      setSelectedModel(findMatchingModel(config.aiModelDto, allModels) || (allModels.length > 0 ? allModels[0] : null));
+
+      const branchList = await getRepositoryBranches(config.id);
+      setBranches(branchList);
+
+      if (branchList.length > 0) {
+        const defaultBranch = branchList.find(b => b === 'main' || b === 'master') || branchList[0];
+        setSelectedBranch(defaultBranch);
+      } else {
+        setSelectedBranch('');
+      }
+    } catch (e) {
+      console.error('Error loading repository:', e);
+      setError('Error loading repository: ' + (e.message || 'Unknown error'));
+      setBranches([]);
+      setSelectedBranch('');
+    } finally {
+      setLoadingBranches(false);
+    }
+  }, [allModels, findMatchingModel]);
 
   useEffect(() => {
-    if (didFetchRef.current) return;
-    didFetchRef.current = true;
+    if (initialLoadInFlightRef.current) return;
+    initialLoadInFlightRef.current = true;
 
     async function load() {
       try {
@@ -173,11 +232,12 @@ export default function ProjectAnalysisPage() {
       } catch (e) {
         setError(e.message || 'Error loading data.');
       } finally {
+        initialLoadInFlightRef.current = false;
         setLoading(false);
       }
     }
     load();
-  }, [initialize]);
+  }, [initialize, initialLoadAttempt, loadRepositoryConfig]);
 
   useEffect(() => {
     if (searchQuery.trim() === '') {
@@ -189,33 +249,6 @@ export default function ProjectAnalysisPage() {
       setFilteredRepositories(filtered);
     }
   }, [searchQuery, repositories]);
-
-  const loadRepositoryConfig = useCallback(async (repoFullName) => {
-    try {
-      setLoadingBranches(true);
-      const config = await getRepositoryByFullName(repoFullName);
-      setSelectedRepo(config);
-
-      setSelectedModel(config.aiModelDto || (allModels.length > 0 ? allModels[0] : null));
-
-      const branchList = await getRepositoryBranches(config.id);
-      setBranches(branchList);
-
-      if (branchList.length > 0) {
-        const defaultBranch = branchList.find(b => b === 'main' || b === 'master') || branchList[0];
-        setSelectedBranch(defaultBranch);
-      } else {
-        setSelectedBranch('');
-      }
-    } catch (e) {
-      console.error('Error loading repository:', e);
-      setError('Error loading repository: ' + (e.message || 'Unknown error'));
-      setBranches([]);
-      setSelectedBranch('');
-    } finally {
-      setLoadingBranches(false);
-    }
-  }, [allModels]);
 
   const handleRepositoryChange = async (repoFullName) => {
     if (repoFullName === selectedRepo?.fullName) return;
@@ -347,7 +380,7 @@ export default function ProjectAnalysisPage() {
     } else {
       setTheme('dark');
     }
-  }, []);
+  }, [setTheme]);
 
   useEffect(() => {
     localStorage.setItem('theme', theme);
@@ -461,7 +494,24 @@ export default function ProjectAnalysisPage() {
               <div className={`fixed top-5 left-1/2 -translate-x-1/2 w-64 ${
                   theme === 'light' ? 'bg-white/90' : 'bg-black/90'
               } border border-red-500 rounded-lg shadow-xl p-4 z-[9999] animate-fade-in text-center`}>
-                <span className="text-red-500">{error}</span>
+                <div className="space-y-2">
+                  <span className="block text-red-500">{error}</span>
+                  {!user && !isAnalyzing && !isAuditing && (
+                      <button
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            setLoading(true);
+                            setInitialLoadAttempt((attempt) => attempt + 1);
+                          }}
+                          className={`text-xs font-semibold underline ${
+                              theme === 'light' ? 'text-blue-600' : 'text-purple-300'
+                          }`}
+                      >
+                        Retry loading
+                      </button>
+                  )}
+                </div>
               </div>
           )}
 
@@ -626,10 +676,9 @@ export default function ProjectAnalysisPage() {
                       <div className="mb-5">
                         <label className="block text-sm font-semibold mb-2">AI Model</label>
                         <select
-                            value={selectedModel ? String(selectedModel.id) : ''}
+                            value={getModelValue(selectedModel)}
                             onChange={(e) => {
-                              const model = allModels.find(m => String(m.id) === e.target.value);
-                              setSelectedModel(model);
+                              setSelectedModel(parseSelectedModelValue(e.target.value, allModels));
                             }}
                             className={`w-full px-4 py-2.5 rounded-lg border ${
                                 theme === 'light'
@@ -638,7 +687,7 @@ export default function ProjectAnalysisPage() {
                             } focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm`}
                         >
                           {allModels.map((m) => (
-                              <option key={m.id} value={String(m.id)}>
+                              <option key={m.id ?? `${m.ai}-${m.model}`} value={getModelValue(m)}>
                                 {m.ai}/{m.label}
                               </option>
                           ))}

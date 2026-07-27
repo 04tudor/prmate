@@ -74,7 +74,7 @@ export class FeedbackSummaryDto {
     }
 
     getRepositoryName() {
-        return this.repository?.fullName || 'Unknown Repository';
+        return this.repoFullName || 'Unknown Repository';
     }
 
     isFailed() {

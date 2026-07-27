@@ -13,30 +13,27 @@ import java.util.List;
 
 @Data
 @Builder
-@NoArgsConstructor
 @AllArgsConstructor
 public class ReviewResult {
 
     private String generalFeedback;
+    @Builder.Default
     private List<InlineComment> inlineComments;
+    @Builder.Default
     private BigDecimal cost;
+    @Builder.Default
     private Integer inputTokens;
+    @Builder.Default
     private Integer outputTokens;
+    @Builder.Default
     private boolean success = true;
 
-    {
-        if (inlineComments == null) {
-            inlineComments = new ArrayList<>();
-        }
-        if (cost == null) {
-            cost = BigDecimal.valueOf(0.0);
-        }
-        if (inputTokens == null) {
-            inputTokens = 0;
-        }
-        if (outputTokens == null) {
-            outputTokens = 0;
-        }
+    public ReviewResult() {
+        this.inlineComments = new ArrayList<>();
+        this.cost = BigDecimal.ZERO;
+        this.inputTokens = 0;
+        this.outputTokens = 0;
+        this.success = true;
     }
 
     public static ReviewResult error(String message) {

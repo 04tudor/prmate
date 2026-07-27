@@ -18,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
@@ -39,7 +40,7 @@ public class WebhookController {
             @PathVariable String token,
             @RequestBody Map<String, Object> rawPayload) {
 
-        WebhookToken wt = webhookTokenRepository.findByTokenAndActiveTrue(token)
+        WebhookToken wt = webhookTokenRepository.findByTokenAndActiveTrue(token, LocalDateTime.now())
                 .orElseThrow(() -> new ResourceNotFoundException("Invalid or inactive token"));
 
         User configUser = wt.getUser();
@@ -47,20 +48,28 @@ public class WebhookController {
 
         if (rawPayload.containsKey("push")) {
             RepositoryDto repoDto = getRepoDtoFromPayload(rawPayload, configUsername);
-            if (repoDto != null && (!repoDto.reviewEnabled() || !repoDto.pushReviewEnabled())) {
+            if (repoDto == null) {
+                log.warn("Push webhook ignored because repository configuration could not be resolved");
+                return ResponseEntity.ok("Push webhook ignored - repository configuration unavailable");
+            }
+            if (!repoDto.reviewEnabled() || !repoDto.pushReviewEnabled()) {
                 log.info("Push review disabled for repo, skipping");
                 return ResponseEntity.ok("Push review disabled");
             }
-            return handlePushEvent(rawPayload, configUser, configUsername, repoDto != null && repoDto.inlineCommentsEnabled());
+            return handlePushEvent(rawPayload, configUser, configUsername, repoDto.inlineCommentsEnabled());
         }
 
         if (rawPayload.containsKey("pullrequest")) {
             RepositoryDto repoDto = getRepoDtoFromPayload(rawPayload, configUsername);
-            if (repoDto != null && (!repoDto.reviewEnabled() || !repoDto.prReviewEnabled())) {
+            if (repoDto == null) {
+                log.warn("PR webhook ignored because repository configuration could not be resolved");
+                return ResponseEntity.ok("PR webhook ignored - repository configuration unavailable");
+            }
+            if (!repoDto.reviewEnabled() || !repoDto.prReviewEnabled()) {
                 log.info("PR review disabled for repo, skipping");
                 return ResponseEntity.ok("PR review disabled");
             }
-            return handlePullRequestEvent(rawPayload, configUser, configUsername, repoDto != null && repoDto.inlineCommentsEnabled());
+            return handlePullRequestEvent(rawPayload, configUser, configUsername, repoDto.inlineCommentsEnabled());
         }
 
         log.warn("Unknown webhook event type");
@@ -73,7 +82,7 @@ public class WebhookController {
             @RequestHeader(value = "X-GitHub-Event", required = false) String event,
             @RequestBody Map<String, Object> rawPayload) {
 
-        WebhookToken wt = webhookTokenRepository.findByTokenAndActiveTrue(token)
+        WebhookToken wt = webhookTokenRepository.findByTokenAndActiveTrue(token, LocalDateTime.now())
                 .orElseThrow(() -> new ResourceNotFoundException("Invalid or inactive token"));
 
         User configUser = wt.getUser();
@@ -85,21 +94,25 @@ public class WebhookController {
         }
 
         RepositoryDto repoDto = getRepoDtoFromPayload(rawPayload, configUsername);
+        if (repoDto == null) {
+            log.warn("GitHub webhook ignored because repository configuration could not be resolved");
+            return ResponseEntity.ok("GitHub webhook ignored - repository configuration unavailable");
+        }
 
         if ("push".equals(event)) {
-            if (repoDto != null && (!repoDto.reviewEnabled() || !repoDto.pushReviewEnabled())) {
+            if (!repoDto.reviewEnabled() || !repoDto.pushReviewEnabled()) {
                 log.info("Push review disabled for repo, skipping");
                 return ResponseEntity.ok("Push review disabled");
             }
-            return handleGithubPushEvent(rawPayload, configUser, configUsername, repoFullName, repoDto != null && repoDto.inlineCommentsEnabled());
+            return handleGithubPushEvent(rawPayload, configUser, configUsername, repoFullName, repoDto.inlineCommentsEnabled());
         }
 
         if ("pull_request".equals(event)) {
-            if (repoDto != null && (!repoDto.reviewEnabled() || !repoDto.prReviewEnabled())) {
+            if (!repoDto.reviewEnabled() || !repoDto.prReviewEnabled()) {
                 log.info("PR review disabled for repo, skipping");
                 return ResponseEntity.ok("PR review disabled");
             }
-            return handleGithubPullRequestEvent(rawPayload, configUser, configUsername, repoFullName, repoDto != null && repoDto.inlineCommentsEnabled());
+            return handleGithubPullRequestEvent(rawPayload, configUser, configUsername, repoFullName, repoDto.inlineCommentsEnabled());
         }
 
         return ResponseEntity.ok("Event type not supported");
@@ -133,14 +146,21 @@ public class WebhookController {
                 return ResponseEntity.ok("Closed branch ignored");
             }
 
+            if (payload.getRepository() == null || payload.getRepository().getFullName() == null
+                    || change.getNewBranch().getTarget() == null || change.getNewBranch().getTarget().getHash() == null
+                    || payload.getActor() == null) {
+                log.warn("Ignoring malformed Bitbucket push event with missing repository, actor, or target data");
+                return ResponseEntity.ok("Malformed push event ignored");
+            }
+
             String repoFullName = payload.getRepository().getFullName();
             String commitHash = change.getNewBranch().getTarget().getHash();
-            String commitMessage = change.getNewBranch().getTarget().getMessage();
-            String authorDisplayName = payload.getActor().getDisplayName();
-            String authorUuid = payload.getActor().getUuid();
+            String commitMessage = Optional.ofNullable(change.getNewBranch().getTarget().getMessage()).orElse("");
+            String authorDisplayName = Optional.ofNullable(payload.getActor().getDisplayName()).orElse("Unknown");
+            String authorUuid = Optional.ofNullable(payload.getActor().getUuid()).orElse("");
 
             log.info("Processing push event: commit={}, repo={}, author={}",
-                    commitHash.substring(0, 7), repoFullName, authorDisplayName);
+                    commitHash.substring(0, Math.min(commitHash.length(), 7)), repoFullName, authorDisplayName);
 
             RepositoryDto repoDto = repositoryService.getByFullName(repoFullName, configUsername);
             AiModelDto aiModelDto = repoDto.aiModelDto();
@@ -169,7 +189,7 @@ public class WebhookController {
                     );
                 } catch (Exception e) {
                     log.error("Async push review failed for commit {} in {}: {}",
-                            commitHash.substring(0, 7), repoFullName, e.getMessage(), e);
+                            commitHash.substring(0, Math.min(commitHash.length(), 7)), repoFullName, e.getMessage(), e);
                     sendWsUpdate(configUsername, Map.of(
                             StringConstants.STAGE_KEY, "Error",
                             "error", e.getMessage()));
@@ -253,8 +273,7 @@ public class WebhookController {
             boolean includeInlineComments) {
 
         try {
-            Boolean deleted = (Boolean) rawPayload.get("deleted");
-            if (Boolean.TRUE.equals(deleted)) {
+            if (Boolean.TRUE.equals(rawPayload.get("deleted"))) {
                 log.info("Ignoring GitHub branch deletion event");
                 return ResponseEntity.ok("Branch deletion ignored");
             }

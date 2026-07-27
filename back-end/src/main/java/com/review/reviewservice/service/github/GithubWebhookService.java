@@ -130,7 +130,7 @@ public class GithubWebhookService {
             return false;
         }
 
-        String normalizedPath = inlineComment.path().trim().replaceAll("^/+", "").replaceAll("\\", "/");
+        String normalizedPath = inlineComment.path().trim().replaceFirst("^/+", "").replace('\\', '/');
         String url = String.format("%s/repos/%s/pulls/%d/comments", API_URL, repoFullName, prId);
 
         Map<String, Object> body = new HashMap<>();
@@ -161,7 +161,7 @@ public class GithubWebhookService {
             return false;
         }
 
-        String normalizedPath = inlineComment.path().trim().replaceAll("^/+", "").replaceAll("\\", "/");
+        String normalizedPath = inlineComment.path().trim().replaceFirst("^/+", "").replace('\\', '/');
         String url = String.format("%s/repos/%s/commits/%s/comments", API_URL, repoFullName, commitHash);
 
         Map<String, Object> body = new HashMap<>();
@@ -175,7 +175,7 @@ public class GithubWebhookService {
             return true;
         } catch (Exception e) {
             log.warn("Failed to post inline comment to commit {} at {}:{} - {}",
-                    commitHash.substring(0, 7), inlineComment.path(), inlineComment.lineNumber(), e.getMessage());
+                    commitHash.substring(0, Math.min(commitHash.length(), 7)), inlineComment.path(), inlineComment.lineNumber(), e.getMessage());
             return false;
         }
     }

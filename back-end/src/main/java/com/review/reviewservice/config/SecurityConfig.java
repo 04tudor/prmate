@@ -40,6 +40,12 @@ import java.util.List;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
+    private static final List<String> ALLOWED_ORIGINS = List.of(
+            "http://localhost:3000",
+            "http://localhost:8080",
+            "https://prmate.dev",
+            "https://www.prmate.dev"
+    );
 
     private final CustomOAuth2UserService customOAuth2UserService;
     private final OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler;
@@ -117,10 +123,10 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                         .sessionFixation().migrateSession()
-                        .invalidSessionUrl("/login?invalid=true")
+                        .invalidSessionUrl(frontendUrl + "/login?invalid=true")
                         .maximumSessions(3)
                         .maxSessionsPreventsLogin(false)
-                        .expiredUrl("/login?expired=true")
+                        .expiredUrl(frontendUrl + "/login?expired=true")
                 )
                 .logout(logout -> logout
                         .logoutUrl("/logout")
@@ -177,12 +183,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
 
-        config.setAllowedOrigins(List.of(
-                "http://localhost:3000",
-                "http://localhost:8080",
-                "https://prmate.dev",
-                "https://www.prmate.dev"
-        ));
+        config.setAllowedOrigins(ALLOWED_ORIGINS);
         config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(Arrays.asList(
                 "Content-Type", "Authorization", "X-Requested-With", "Accept", "Origin"

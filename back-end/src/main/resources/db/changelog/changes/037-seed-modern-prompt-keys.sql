@@ -1,6 +1,6 @@
 --liquibase formatted sql
 --changeset codex:037-seed-modern-prompt-keys
---rollback DELETE FROM ai_prompts WHERE prompt_key = 'review_prompt';
+--rollback DELETE FROM ai_prompts WHERE prompt_key = 'review_prompt' AND description = 'Default consolidated review prompt skill v1';
 --rollback DELETE FROM ai_prompts WHERE prompt_key = 'project_analysis_prompt' AND description = 'Default project analysis prompt';
 --rollback DELETE FROM ai_prompts WHERE prompt_key = 'project_audit_prompt' AND description = 'Default project audit prompt';
 

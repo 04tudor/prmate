@@ -54,7 +54,8 @@ public class FeedbackController {
     public ResponseEntity<FeedbackDto> getFeedbackDetails(
             @PathVariable Long id,
             @AuthenticationPrincipal OAuth2User oauthUser) {
-        FeedbackDto feedback = feedbackService.getFeedbackById(id);
+        String username = authHelper.getCurrentUsername(oauthUser);
+        FeedbackDto feedback = feedbackService.getFeedbackById(id, username);
         return ResponseEntity.ok(feedback);
     }
 
@@ -145,6 +146,8 @@ public class FeedbackController {
                     "feedback-analyze-" + safeFilenameSegment(result.repoFullName(), "repo") + ".pdf";
             case PROJECT_AUDIT ->
                     "feedback-audit-" + safeFilenameSegment(result.repoFullName(), "repo") + ".pdf";
+            default ->
+                    "feedback-" + feedbackId + ".pdf";
         };
     }
 

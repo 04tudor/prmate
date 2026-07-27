@@ -25,6 +25,15 @@ export default function AuditLogs() {
     const router = useRouter();
     const { theme, setTheme } = useTheme();
 
+    const userIsSuperAdmin = (userData) => {
+        if (!userData) return false;
+        if (typeof userData.isSuperAdmin === 'function') {
+            return userData.isSuperAdmin();
+        }
+        return Array.isArray(userData.roles)
+            && (userData.roles.includes('ROLE_SUPER_ADMIN') || userData.roles.includes('SUPER_ADMIN'));
+    };
+
     const [currentPage, setCurrentPage] = useState(0);
     const [totalPages, setTotalPages] = useState(0);
     const [pageSize, setPageSize] = useState(50);
@@ -42,11 +51,23 @@ export default function AuditLogs() {
         async function fetchUser() {
             try {
                 const u = await getUserInfo();
-                if (u && u.username) {
-                    setUser(u);
+                if (!u || !u.username) {
+                    router.push('/dashboard');
+                    return;
                 }
+
+                if (!userIsSuperAdmin(u)) {
+                    setError('Access denied. Super admin privileges required.');
+                    setTimeout(() => router.push('/dashboard'), 2000);
+                    return;
+                }
+
+                setUser(u);
             } catch (err) {
                 console.log('Not logged in');
+                router.push('/dashboard');
+            } finally {
+                setLoading(false);
             }
         }
         fetchUser();

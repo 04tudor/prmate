@@ -10,7 +10,6 @@ import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -42,7 +41,7 @@ public class BitbucketService {
     public List<FileData> getModifiedFiles(BitbucketPullRequestPayload payload, String username) {
         try {
             String diffstatHref = payload.getPullRequest().getLinks().getDiffstat().getHref();
-            URI diffstatUrl = URI.create(diffstatHref);
+            var diffstatUrl = BitbucketUrlUtils.toUri(diffstatHref);
 
             String accessToken = apiClient.getFreshAccessToken(username);
             HttpHeaders headers = apiClient.createAuthHeaders(accessToken);
@@ -81,7 +80,7 @@ public class BitbucketService {
             HttpEntity<Void> request = new HttpEntity<>(headers);
 
             ResponseEntity<DiffstatResponse> diffstatResponse = apiClient.exchange(
-                    URI.create(diffstatUrl),
+                    BitbucketUrlUtils.toUri(diffstatUrl),
                     HttpMethod.GET,
                     request,
                     DiffstatResponse.class);
@@ -141,7 +140,7 @@ public class BitbucketService {
             HttpEntity<String> entity = new HttpEntity<>(
                     objectMapper.writeValueAsString(payloadNode), headers);
 
-            apiClient.exchange(URI.create(commentUrl), HttpMethod.POST, entity);
+            apiClient.exchange(BitbucketUrlUtils.toUri(commentUrl), HttpMethod.POST, entity);
             log.info("General comment posted successfully to PR #{}", payload.getPullRequest().getId());
 
         } catch (HttpClientErrorException e) {
@@ -188,7 +187,7 @@ public class BitbucketService {
                     objectMapper.writeValueAsString(commentPayload), headers);
 
             ResponseEntity<String> response = apiClient.exchange(
-                    URI.create(commentUrl), HttpMethod.POST, entity);
+                    BitbucketUrlUtils.toUri(commentUrl), HttpMethod.POST, entity);
 
             if (!response.getStatusCode().is2xxSuccessful()) {
                 log.warn("Unexpected response status: {}", response.getStatusCode());
@@ -255,7 +254,7 @@ public class BitbucketService {
                     String fileContentUrl = file.getLinks().getSelf().getHref();
                     try {
                         ResponseEntity<String> contentResponse = apiClient.exchange(
-                                URI.create(fileContentUrl), HttpMethod.GET, request, String.class);
+                                BitbucketUrlUtils.toUri(fileContentUrl), HttpMethod.GET, request, String.class);
                         String content = contentResponse.getBody();
                         if (content != null) {
                             rawFiles.add(new FileData(file.getPath(), content));
@@ -292,7 +291,7 @@ public class BitbucketService {
 
                     try {
                         ResponseEntity<String> contentResponse = apiClient.exchange(
-                                URI.create(fileUrl),
+                                BitbucketUrlUtils.toUri(fileUrl),
                                 HttpMethod.GET,
                                 request,
                                 String.class);

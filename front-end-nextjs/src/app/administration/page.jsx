@@ -20,6 +20,14 @@ export default function AdminPage() {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
 
+  const userIsSuperAdmin = (userData) => {
+    if (!userData) return false;
+    if (typeof userData.isSuperAdmin === 'function') {
+      return userData.isSuperAdmin();
+    }
+    return Array.isArray(userData.roles) && userData.roles.includes('ROLE_SUPER_ADMIN');
+  };
+
   useEffect(() => {
     if (didFetchRef.current) return;
     didFetchRef.current = true;
@@ -30,7 +38,7 @@ export default function AdminPage() {
 
         if (!userData || !userData.username) return;
 
-        if (!userData.isSuperAdmin) {
+        if (!userIsSuperAdmin(userData)) {
           setError('Access denied. Super admin privileges required.');
           setTimeout(() => router.push('/dashboard'), 2000);
           return;

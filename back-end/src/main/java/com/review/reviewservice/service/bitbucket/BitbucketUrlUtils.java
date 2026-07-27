@@ -1,5 +1,6 @@
 package com.review.reviewservice.service.bitbucket;
 
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -23,6 +24,17 @@ final class BitbucketUrlUtils {
                 repoFullName,
                 normalizedRef,
                 encodePath(normalizedPath));
+    }
+
+    static URI toUri(String url) {
+        return URI.create(sanitizeAbsoluteUrl(url));
+    }
+
+    private static String sanitizeAbsoluteUrl(String url) {
+        if (url == null) {
+            throw new IllegalArgumentException("URL cannot be null");
+        }
+        return url.replace(" ", "%20");
     }
 
     private static String encodePath(String path) {

@@ -43,9 +43,10 @@ public class WebhookProcessService {
             String modelName,
             List<String> effectiveAspects,
             boolean includeInlineComments) {
+        String shortCommitHash = shortCommit(commitHash);
 
         sendWsUpdate(configUsername, Map.of(
-                StringConstants.STAGE_KEY, "Processing commit " + commitHash.substring(0, 7)));
+                StringConstants.STAGE_KEY, "Processing commit " + shortCommitHash));
 
         sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Fetching modified files"));
 
@@ -70,7 +71,7 @@ public class WebhookProcessService {
 
         if (!reviewResult.isSuccess()) {
             log.error("Review failed for commit {} in {}: {}",
-                    commitHash.substring(0, 7), repoFullName, reviewResult.getGeneralFeedback());
+                    shortCommitHash, repoFullName, reviewResult.getGeneralFeedback());
 
             sendWsUpdate(configUsername, Map.of(
                     StringConstants.STAGE_KEY, "Review failed",
@@ -115,8 +116,8 @@ public class WebhookProcessService {
                 ---
                 """,
                 authorDisplayName,
-                commitHash.substring(0, 7),
-                commitMessage.trim(),
+                shortCommitHash,
+                safeCommitMessage(commitMessage),
                 formattedTime,
                 aiType.toUpperCase(),
                 modelName);
@@ -147,7 +148,7 @@ public class WebhookProcessService {
         sendWsUpdate(configUsername, Map.of(
                 StringConstants.STAGE_KEY, "Done",
                 "status", "Done",
-                "commit", commitHash.substring(0, 7),
+                "commit", shortCommitHash,
                 "repo", repoFullName
         ));
     }
@@ -165,9 +166,10 @@ public class WebhookProcessService {
             String modelName,
             List<String> effectiveAspects,
             boolean includeInlineComments) {
+        String shortCommitHash = shortCommit(commitHash);
 
         sendWsUpdate(configUsername, Map.of(
-                StringConstants.STAGE_KEY, "Processing commit " + commitHash.substring(0, 7)));
+                StringConstants.STAGE_KEY, "Processing commit " + shortCommitHash));
 
         sendWsUpdate(configUsername, Map.of(StringConstants.STAGE_KEY, "Fetching modified files"));
 
@@ -192,7 +194,7 @@ public class WebhookProcessService {
 
         if (!reviewResult.isSuccess()) {
             log.error("Review failed for GitHub commit {} in {}: {}",
-                    commitHash.substring(0, 7), repoFullName, reviewResult.getGeneralFeedback());
+                    shortCommitHash, repoFullName, reviewResult.getGeneralFeedback());
 
             sendWsUpdate(configUsername, Map.of(
                     StringConstants.STAGE_KEY, "Review failed",
@@ -237,8 +239,8 @@ public class WebhookProcessService {
                 ---
                 """,
                 authorDisplayName,
-                commitHash.substring(0, 7),
-                commitMessage.trim(),
+                shortCommitHash,
+                safeCommitMessage(commitMessage),
                 formattedTime,
                 aiType.toUpperCase(),
                 modelName);
@@ -279,7 +281,7 @@ public class WebhookProcessService {
         sendWsUpdate(configUsername, Map.of(
                 StringConstants.STAGE_KEY, "Done",
                 "status", "Done",
-                "commit", commitHash.substring(0, 7),
+                "commit", shortCommitHash,
                 "repo", repoFullName
         ));
     }
@@ -605,5 +607,19 @@ public class WebhookProcessService {
 
     private int extractRate(String feedback) {
         return ReviewScoreExtractor.extractScore(feedback);
+    }
+
+    private String shortCommit(String commitHash) {
+        if (commitHash == null || commitHash.isBlank()) {
+            return "unknown";
+        }
+        return commitHash.length() <= 7 ? commitHash : commitHash.substring(0, 7);
+    }
+
+    private String safeCommitMessage(String commitMessage) {
+        if (commitMessage == null || commitMessage.isBlank()) {
+            return "(no commit message)";
+        }
+        return commitMessage.trim();
     }
 }

@@ -25,6 +25,7 @@ export function useFeedbacks() {
   const isFirstRender = useRef(true);
   const isLoadingFilters = useRef(false);
   const isInitialized = useRef(false);
+  const pendingPageSizeRef = useRef(null);
 
 
   const loadMetadata = useCallback(async () => {
@@ -113,6 +114,10 @@ export function useFeedbacks() {
     if (!isInitialized.current || isLoadingFilters.current) {
       return;
     }
+    if (pendingPageSizeRef.current === pageSize) {
+      pendingPageSizeRef.current = null;
+      return;
+    }
     isLoadingFilters.current = true;
     let apiType = convertTypeForApi(selectedType);
     const apiFilters = {
@@ -156,7 +161,7 @@ export function useFeedbacks() {
     } finally {
       setLoading(false);
     }
-  }, [loadMetadata, loadFeedbacks, pageSize]);
+  }, [loadMetadata, loadFeedbacks]);
 
   const refresh = useCallback(async () => {
     await loadMetadata();
@@ -178,6 +183,7 @@ export function useFeedbacks() {
 
 
   const changePageSize = useCallback(async (newSize) => {
+    pendingPageSizeRef.current = newSize;
     setPageSize(newSize);
     setCurrentPage(0);
     await loadFeedbacks(0, {}, newSize);
