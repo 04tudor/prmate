@@ -9,5 +9,6 @@ import org.mapstruct.Mapping;
 public interface FeedbackMapper {
 
     @Mapping(target = "repository", source = "repository")
+    @Mapping(target = "containsCritical", expression = "java(com.review.reviewservice.util.FeedbackCriticalDetector.containsCritical(entity.getComment()))")
     FeedbackDto toDto(Feedback entity);
 }

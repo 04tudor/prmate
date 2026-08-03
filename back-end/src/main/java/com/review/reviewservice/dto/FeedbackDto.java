@@ -18,6 +18,7 @@ public record FeedbackDto(
         BigDecimal cost,
         FeedbackStatus status,
         FeedbackType feedbackType,
-        Integer countInlineComments
+        Integer countInlineComments,
+        boolean containsCritical
 ) {
 }

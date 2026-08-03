@@ -2,7 +2,7 @@ import React, { useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { exportFeedbackPdf } from '../api/feedback';
-import { ChevronDown, ChevronUp, RotateCw, GitPullRequest, GitCommitHorizontal, Calendar, Download } from 'lucide-react';
+import { ChevronDown, ChevronUp, RotateCw, GitPullRequest, GitCommitHorizontal, Calendar, Download, AlertTriangle } from 'lucide-react';
 
 
 export function FeedbackCard({
@@ -111,7 +111,7 @@ export function FeedbackCard({
         <div className="flex items-center justify-between">
           <div
               className="feedback-header-container grid items-center w-full gap-2"
-              style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) 72px 72px 110px minmax(0,1.45fr) 36px 32px 36px' }}
+              style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) 72px 72px 40px 110px minmax(0,1.45fr) 36px 32px 36px' }}
           >
 
             {/* Desktop title: date on left */}
@@ -186,6 +186,22 @@ export function FeedbackCard({
             </span>
             )}
             {!isFailed && <span className="invisible text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap justify-self-start">FAILED</span>}
+
+            {feedback.containsCritical ? (
+                <span
+                    className={`justify-self-start inline-flex items-center justify-center rounded-full p-1.5 ${
+                        theme === 'light' ? 'bg-red-100 text-red-700' : 'bg-red-900/40 text-red-300'
+                    }`}
+                    title="Contains Critical bug"
+                    aria-label="Contains Critical bug"
+                >
+                  <AlertTriangle size={14} />
+                </span>
+            ) : (
+                <span className="invisible justify-self-start inline-flex items-center justify-center rounded-full p-1.5">
+                  <AlertTriangle size={14} />
+                </span>
+            )}
 
             {/* Inline comments count */}
             {feedback.countInlineComments > 0 && (

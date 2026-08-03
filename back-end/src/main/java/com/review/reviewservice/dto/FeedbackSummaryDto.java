@@ -14,5 +14,6 @@ public record FeedbackSummaryDto(
     int rate,
     FeedbackStatus status,
     FeedbackType feedbackType,
-    Integer countInlineComments
+    Integer countInlineComments,
+    boolean containsCritical
 ) {}
