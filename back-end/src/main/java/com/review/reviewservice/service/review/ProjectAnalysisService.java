@@ -264,8 +264,17 @@ public class ProjectAnalysisService {
                     username,
                     context.aiType(),
                     context.modelName(),
-                    buildSynthesisPrompt(auditData, batches.size(), batchReports.size()),
-                    List.of(buildSynthesisInput(auditData, batchReports, synthesisPreparation.useCompactSnapshot()))
+                    buildSynthesisPrompt(
+                            auditData,
+                            batches.size(),
+                            batchReports.size(),
+                            synthesisPreparation.largeRepoMode()
+                    ),
+                    List.of(buildSynthesisInput(
+                            auditData,
+                            batchReports,
+                            synthesisPreparation.useCompactSnapshot()
+                    ))
             );
 
             totalInputTokens += synthesisResult.inputTokens();
@@ -630,11 +639,30 @@ public class ProjectAnalysisService {
         return sb.toString();
     }
 
-    private String buildSynthesisPrompt(ProjectAuditData auditData, int batchCount, int reportCount) {
+    private String buildSynthesisPrompt(
+            ProjectAuditData auditData,
+            int batchCount,
+            int reportCount,
+            boolean largeRepoMode
+    ) {
         String basePrompt = promptService.getPromptTemplate(
                 "project_analysis_prompt",
                 PromptConstants.DEFAULT_PROJECT_ANALYSIS_PROMPT
         );
+
+        String largeRepoInstructions = largeRepoMode
+                ? """
+                LARGE-REPOSITORY MODE:
+                - Keep the final report loss-minimizing but compact.
+                - Prefer a dominant Markdown table over long prose.
+                - Keep `## Confirmed Findings` strictly for concrete, repository-supported defects.
+                - Move weakly supported, contextual, or lower-confidence items to `## Additional Risks / Inferences`.
+                - Keep each table cell tight: `What Breaks`, `Evidence`, and `Fix` should each be one short sentence.
+                - Carry forward only the strongest concrete evidence for a root cause instead of repeating many near-identical examples.
+                - If the same root cause appears across many files, merge it into one finding and cite the strongest representative locations.
+                - Minimize narrative text outside the required sections.
+                """
+                : "";
 
         return basePrompt
                 + "\n\n"
@@ -644,7 +672,11 @@ public class ProjectAnalysisService {
                 + "Merge " + reportCount + " analyses collected from " + batchCount + " general batch runs plus specialist passes into one repository-level report.\n"
                 + "Include every concrete bug and high-confidence defect supported by the repository analysis.\n"
                 + "Deduplicate only when two findings are clearly the same root cause. Do not compress away distinct lower-severity bugs.\n"
-                + "Be explicit about confirmed issues versus inferences.\n\n"
+                + "Be explicit about confirmed issues versus inferences.\n"
+                + "Keep `## Confirmed Findings` limited to concrete, evidence-backed defects.\n"
+                + "Move weaker or partially inferred items to `## Additional Risks / Inferences`.\n"
+                + "Carry forward compact findings: preserve the bug, strongest evidence, and fix direction, but remove repeated surrounding explanation.\n"
+                + (largeRepoInstructions.isBlank() ? "\n" : "\n" + largeRepoInstructions + "\n")
                 + "Required output sections:\n"
                 + "## 1. Executive Summary\n"
                 + "## 2. Confirmed Findings\n"
@@ -669,6 +701,7 @@ public class ProjectAnalysisService {
 
         List<String> currentReports = new ArrayList<>(batchReports);
         boolean useCompactSnapshot = false;
+        boolean largeRepoMode = batchReports.size() > ReviewConstants.PROJECT_ANALYSIS_MAX_REDUCTION_GROUP_SIZE;
         int totalInputTokens = 0;
         int totalOutputTokens = 0;
         BigDecimal totalCost = BigDecimal.ZERO;
@@ -677,10 +710,11 @@ public class ProjectAnalysisService {
         if (payloadChars <= ReviewConstants.PROJECT_ANALYSIS_MAX_SYNTHESIS_INPUT_CHARS) {
             log.info("Final synthesis payload for {} uses {} chars across {} reports",
                     context.repoFullName(), payloadChars, currentReports.size());
-            return new SynthesisPreparation(currentReports, false, totalInputTokens, totalOutputTokens, totalCost);
+            return new SynthesisPreparation(currentReports, false, largeRepoMode, totalInputTokens, totalOutputTokens, totalCost);
         }
 
         useCompactSnapshot = true;
+        largeRepoMode = true;
         payloadChars = estimateSynthesisPayloadChars(auditData, batchCount, currentReports, true);
 
         int round = 1;
@@ -713,7 +747,7 @@ public class ProjectAnalysisService {
         log.info("Final synthesis payload for {} prepared with {} chars across {} reports (compactSnapshot={})",
                 context.repoFullName(), payloadChars, currentReports.size(), useCompactSnapshot);
 
-        return new SynthesisPreparation(currentReports, useCompactSnapshot, totalInputTokens, totalOutputTokens, totalCost);
+        return new SynthesisPreparation(currentReports, useCompactSnapshot, largeRepoMode, totalInputTokens, totalOutputTokens, totalCost);
     }
 
     private ReductionResult reduceBatchReportsIfNeeded(
@@ -806,7 +840,9 @@ public class ProjectAnalysisService {
                 + buildCompactRepositorySnapshot(auditData)
                 + "\n\n"
                 + "Consolidate overlapping findings only when they are clearly the same root cause.\n"
-                + "Preserve distinct bugs, even when they are lower severity or adjacent in the same area.\n";
+                + "Preserve distinct bugs, even when they are lower severity or adjacent in the same area.\n"
+                + "Keep `Confirmed Findings` strict and move weaker items into `Additional Risks / Inferences`.\n"
+                + "Carry forward compact findings only: one strong evidence point and one short fix direction per finding.\n";
     }
 
     private String buildBatchInstructionPrompt(int batchNumber, int totalBatches) {
@@ -859,6 +895,9 @@ public class ProjectAnalysisService {
                 - Deduplicate only if two findings clearly describe the same underlying defect.
                 - Preserve severity and specific file evidence.
                 - Do not rewrite the result into a generic summary.
+                - Keep the strongest findings as concrete table rows and move weaker or partially supported items into notes or risks.
+                - Keep each finding compact: `What Breaks`, `Evidence`, and `Fix` should each be one short sentence.
+                - Prefer one representative example for repeated variants of the same root cause.
 
                 Keep the consolidation compact but loss-minimizing and ready for final synthesis.
                 """.formatted(roundNumber, groupNumber, totalGroups, totalBatchCount);
@@ -963,7 +1002,8 @@ public class ProjectAnalysisService {
     }
 
     private int estimateSynthesisPayloadChars(ProjectAuditData auditData, int batchCount, List<String> reports, boolean useCompactSnapshot) {
-        return buildSynthesisPrompt(auditData, batchCount, reports.size()).length()
+        boolean largeRepoMode = useCompactSnapshot || reports.size() > ReviewConstants.PROJECT_ANALYSIS_MAX_REDUCTION_GROUP_SIZE;
+        return buildSynthesisPrompt(auditData, batchCount, reports.size(), largeRepoMode).length()
                 + buildSynthesisInput(auditData, reports, useCompactSnapshot).length();
     }
 
@@ -1115,6 +1155,7 @@ public class ProjectAnalysisService {
     private record SynthesisPreparation(
             List<String> reports,
             boolean useCompactSnapshot,
+            boolean largeRepoMode,
             int inputTokens,
             int outputTokens,
             BigDecimal cost
