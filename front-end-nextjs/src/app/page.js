@@ -72,46 +72,46 @@ export default function HomePage() {
 
     const stats = [
     { value: "100%", label: "Automated Reviews" },
-    { value: "~30s", label: "Average PR Analysis" },
+    { value: "~60s", label: "Average PR Analysis" },
     { value: "24/7", label: "Continuous Monitoring" },
-    { value: "3", label: "Available AI Models" },
+    { value: "3", label: "Available AI Providers" },
   ];
 
     const features = [
     {
       icon: Bot,
       title: "Choose the right AI model",
-      desc: "Use OpenAI GPT, Google Gemini, or Anthropic claude depending on your project needs and team preferences.",
+      desc: "Choose OpenAI, Gemini, or Claude to suit your project.",
       bg: t ? 'bg-blue-100/30' : 'bg-purple-900/30'
     },
     {
       icon: GitPullRequest,
       title: "Automatic review on every PR",
-      desc: "After connecting your repository, each new or updated pull request is analyzed automatically with no extra manual steps.",
+      desc: "Review new and updated pull requests automatically.",
       bg: t ? 'bg-blue-100/30' : 'bg-blue-900/30'
     },
     {
       icon: MessageSquare,
-      title: "Inline comments where changes are needed",
-      desc: "Feedback is posted directly in the code, so developers can act quickly without searching through long reports.",
+      title: "Actionable inline comments",
+      desc: "Get clear suggestions directly on the lines that need attention.",
       bg: t ? 'bg-blue-100/30' : 'bg-violet-900/30'
     },
     {
       icon: Settings,
       title: "Per-repository configuration",
-      desc: "Start with 10 default review aspects, then enable, disable, or tune each aspect per repository.",
+      desc: "Choose and tune review aspects for each repository.",
       bg: t ? 'bg-blue-100/30' : 'bg-indigo-900/30'
     },
     {
       icon: Shield,
       title: "Security-first checks",
-      desc: "Detect common vulnerabilities, hardcoded secrets, and risky patterns before changes reach production.",
+      desc: "Spot vulnerabilities, exposed secrets, and risky patterns before merge.",
       bg: t ? 'bg-blue-100/30' : 'bg-cyan-900/30'
     },
     {
       icon: Zap,
-      title: "Fast feedback for engineering teams",
-      desc: "Most reviews arrive in seconds, helping teams unblock approvals and deliver features faster.",
+      title: "Focus on what matters",
+      desc: "Prioritize findings and spend less time on repetitive review work.",
       bg: t ? 'bg-blue-100/30' : 'bg-emerald-900/30'
     },
   ];
@@ -127,7 +127,7 @@ export default function HomePage() {
       <div className={`relative min-h-screen ${t ? 'bg-white text-black' : 'bg-black text-white'} overflow-hidden font-['Gabarito'] flex flex-col`}>
 
         {!t && (
-            <div className="absolute inset-0 z-0 opacity-30">
+            <div className="absolute inset-0 z-0 opacity-30 pointer-events-none" aria-hidden="true">
               <div className="absolute inset-0 bg-gradient-to-br from-purple-900 via-indigo-900 to-blue-900 animate-gradient-x" />
               <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-transparent via-black/50 to-black opacity-70" />
             </div>
@@ -182,15 +182,15 @@ export default function HomePage() {
           </div>
 
           {/* Mobile burger */}
-          <button className="sm:hidden p-2" onClick={() => setMenuOpen(p => !p)} aria-label="Toggle menu">
+          <button type="button" className="sm:hidden p-2" onClick={() => setMenuOpen(p => !p)} aria-label="Toggle menu" aria-expanded={menuOpen} aria-controls="home-mobile-menu">
             {menuOpen ? <X size={22} className={t ? 'text-black' : 'text-white'} /> : <Menu size={22} className={t ? 'text-black' : 'text-white'} />}
           </button>
         </nav>
 
         {/* Mobile drawer */}
-        <div className={`sm:hidden fixed top-0 right-0 h-full w-64 z-50 ${t ? 'bg-white/95' : 'bg-black/95'} backdrop-blur-lg transform transition-all duration-300 ease-in-out ${menuOpen ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'}`}>
+        <div id="home-mobile-menu" inert={!menuOpen} aria-hidden={!menuOpen} className={`sm:hidden fixed top-0 right-0 h-full w-64 z-50 ${t ? 'bg-white/95' : 'bg-black/95'} backdrop-blur-lg transform transition-all duration-300 ease-in-out ${menuOpen ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'}`}>
           <div className="flex flex-col h-full px-4 py-5 gap-5">
-            <button className="self-end p-1" onClick={() => setMenuOpen(false)}>
+            <button type="button" className="self-end p-1" onClick={() => setMenuOpen(false)} aria-label="Close menu">
               <X size={22} className={t ? 'text-black' : 'text-white'} />
             </button>
             <div className="flex flex-col gap-4 flex-grow items-center">
@@ -227,14 +227,14 @@ export default function HomePage() {
             {/* Slide dots */}
             <div className="flex gap-1.5">
               {heroSlides.map((_, i) => (
-                  <button key={i} onClick={() => setActiveSection(i)}
+                  <button type="button" key={i} onClick={() => setActiveSection(i)} aria-label={`Show slide ${i + 1}: ${heroSlides[i].title}`} aria-pressed={activeSection === i}
                           className={`h-1 rounded-full transition-all duration-300 ${activeSection === i ? `w-6 ${t ? 'bg-blue-600' : 'bg-purple-400'}` : `w-2 ${t ? 'bg-black/20' : 'bg-white/20'}`}`} />
               ))}
             </div>
 
             <div className="relative h-[160px] sm:h-[150px] md:h-[155px] overflow-hidden">
               {heroSlides.map((s, i) => (
-                  <div key={i} className={`absolute inset-x-0 transition-all duration-700 ease-in-out ${activeSection === i ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-16 pointer-events-none'}`}>
+                  <div key={i} aria-hidden={activeSection !== i} className={`absolute inset-x-0 transition-all duration-700 ease-in-out ${activeSection === i ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-16 pointer-events-none'}`}>
                     <h1 className={`text-3xl sm:text-4xl md:text-4xl font-bold mb-3 text-transparent bg-clip-text bg-gradient-to-r ${gradient}`}>
                       {s.title}
                     </h1>
@@ -311,102 +311,30 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="relative z-40 container mx-auto px-4 sm:px-6 py-6 sm:py-8">
-          <div className={`relative overflow-hidden rounded-3xl border p-5 sm:p-6 ${t ? 'bg-white/70 border-blue-100' : 'bg-white/5 border-white/10'} backdrop-blur-lg`}>
-            <div className={`absolute -inset-2 ${t ? 'bg-blue-600/10' : 'bg-purple-600/12'} rounded-3xl blur-3xl`} />
-            <div className="relative">
-              <span className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold tracking-wide uppercase border ${t ? 'bg-blue-50 text-blue-700 border-blue-100' : 'bg-white/5 text-white/70 border-white/15'}`}>
-                AI Review Basics
-              </span>
-              <h2 className={`mt-2 text-xl sm:text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r ${gradient}`}>
-                What is AI code review?
-              </h2>
-            </div>
-
-            <div className="relative mt-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <div className="lg:col-span-7 space-y-2">
-                <p className={`text-sm ${t ? 'text-black/70' : 'text-white/70'}`}>
-                  In modern teams, pull request reviews protect quality before code reaches production. As delivery speed grows,
-                  reviewers can miss subtle issues and PR queues start slowing down releases.
-                </p>
-                <p className={`text-sm ${t ? 'text-black/70' : 'text-white/70'}`}>
-                  PRmate adds an AI review layer at PR open and update. It analyzes code in context, posts clear inline comments,
-                  and generates concise summaries so engineers fix faster and reviewers focus on higher-level decisions.
-                </p>
-              </div>
-
-              <div className="lg:col-span-5 lg:-mt-10">
-                <div className={`rounded-2xl border p-2.5 ${t ? 'bg-blue-50/70 border-blue-100' : 'bg-white/5 border-white/10'}`}>
-                  <p className={`text-xs font-semibold uppercase tracking-wide mb-2 ${t ? 'text-black/60' : 'text-white/60'}`}>
-                    Why teams use it
-                  </p>
-                  <div className="grid grid-cols-1 gap-1.5">
-              {[
-                "Catch bugs humans can miss: logic issues, syntax mistakes, and regressions",
-                "Improve security: detect risky patterns such as unsafe input handling",
-                "Enforce consistency across repositories and team standards",
-                "Speed up delivery by reducing back-and-forth in PR review",
-              ].map((item) => (
-                <div
-                  key={item}
-                  className={`rounded-xl border px-2.5 py-1.5 text-xs ${t ? 'bg-white border-blue-100 text-black/80' : 'bg-white/5 border-white/10 text-white/80'}`}
-                >
-                  {item}
-                </div>
-              ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-                <section className="relative z-40 container mx-auto px-4 sm:px-6 py-4 sm:py-6">
-          <div className={`rounded-3xl border p-5 sm:p-6 ${t ? 'bg-white/70 border-blue-100' : 'bg-white/5 border-white/10'} backdrop-blur-lg`}>
-            <span className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold tracking-wide uppercase border ${t ? 'bg-blue-50 text-blue-700 border-blue-100' : 'bg-white/5 text-white/70 border-white/15'}`}>
-              Workflow
-            </span>
-            <h2 className={`mt-2 text-xl sm:text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r ${gradient}`}>
-              How AI code reviews work
+        <section aria-labelledby="review-basics-title" className="relative z-40 container mx-auto px-4 sm:px-6 pt-10 sm:pt-12 pb-4">
+          <div className="max-w-3xl mx-auto text-center">
+            <h2 id="review-basics-title" className={`text-xl sm:text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r ${gradient}`}>
+              What is AI code review?
             </h2>
-            <p className={`mt-2 text-sm ${t ? 'text-black/70' : 'text-white/70'} max-w-3xl`}>
-              PRmate posts feedback directly in your existing pull request workflow, so teams keep using GitHub or Bitbucket without changing how they review code.
+            <p className={`mt-3 text-sm sm:text-base leading-relaxed ${t ? 'text-black/70' : 'text-white/70'}`}>
+              AI code review helps your team spot bugs, security risks, and quality issues before merge.
+              PRmate brings this feedback directly to your pull requests, giving reviewers more time for architecture and product decisions.
             </p>
-        
-            <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-2">
-              {[
-                "PR summary: quick overview of what changed and where risk is concentrated",
-                "Inline comments: precise, line-level suggestions tied to the diff",
-                "Context-aware analysis: checks related files, APIs, configs, and tests, not only modified lines",
-                "Beyond-the-diff checks: highlights cross-layer issues across frontend, backend, auth, and environment settings",
-                "Iterative rescans: re-analyzes updates and refreshes findings after new commits",
-                "Impact-ranked output: helps reviewers prioritize critical fixes first",
-              ].map((item) => (
-                <div
-                  key={item}
-                  className={`rounded-xl border px-2.5 py-1.5 text-xs ${t ? 'bg-white border-blue-100 text-black/80' : 'bg-white/5 border-white/10 text-white/80'}`}
-                >
-                  {item}
-                </div>
-              ))}
-            </div>
-        
-            <p className={`mt-3 text-xs sm:text-sm ${t ? 'text-black/65' : 'text-white/65'}`}>
-              Result: shorter time to merge and more focus from teams on architecture and product decisions.            </p>
           </div>
         </section>
-                {/* ── Features ── */}
+
+        {/* Features */}
         <section className="relative z-40 container mx-auto px-4 sm:px-6 py-8 sm:py-10">
           <div className="text-center mb-8">
             <h2 className={`text-2xl sm:text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r ${gradient}`}>
               What PRmate does for your team
             </h2>
             <p className={`mt-2 text-sm sm:text-base ${t ? 'text-black/60' : 'text-white/60'} max-w-lg mx-auto`}>
-              PRmate is an AI-assisted code review platform built to reduce repetitive review work and improve the quality of every pull request.
+              The essentials for clearer, more consistent pull request reviews.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6">
             {features.map((f, i) => {
               const Icon = f.icon;
               return (
@@ -443,17 +371,17 @@ export default function HomePage() {
               {
                 step: "1",
                 title: "Connect repository",
-                desc: "Link GitHub or Bitbucket and enable webhook-based PR events in just a few clicks.",
+                desc: "Link GitHub or Bitbucket, enable PR events, and choose your review rules.",
               },
               {
                 step: "2",
                 title: "PR is analyzed",
-                desc: "PRmate inspects code changes for security, quality, and performance based on your configured rules.",
+                desc: "New PRs and updates are checked for security, quality, and performance using your configured rules and code context.",
               },
               {
                 step: "3",
-                title: "Inline feedback posted",
-                desc: "Actionable comments are posted directly on affected lines so engineers can fix issues immediately.",
+                title: "Review feedback posted",
+                desc: "Read the PR summary and line-level suggestions, then prioritize the fixes that matter most.",
               },
             ].map((item, i) => (
               <div key={i} className={`relative rounded-2xl border p-5 sm:p-6 ${t ? 'bg-white/60 border-blue-100' : 'bg-white/5 border-white/10'} backdrop-blur-lg`}>

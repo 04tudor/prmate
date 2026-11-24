@@ -28,6 +28,9 @@ public class ReviewResult {
     @Builder.Default
     private boolean success = true;
 
+    /** Usable response content exists, but generation stopped before completion. */
+    private boolean incomplete;
+
     public ReviewResult() {
         this.inlineComments = new ArrayList<>();
         this.cost = BigDecimal.ZERO;

@@ -15,6 +15,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -65,36 +67,168 @@ public class CodeReviewService {
             return ReviewResult.error("Error: No aspects provided for review");
         }
 
+        ReviewResult totals = new ReviewResult();
+        List<String> availableFeedback = new ArrayList<>();
+        String stage = "Preparing review";
         try {
             String systemPrompt = buildReviewSystemPrompt(aspects, includeInlineComments);
-
-            List<String> fileMessages = files.stream()
-                    .filter(f -> f.getPath() != null && f.getContent() != null)
-                    .map(f -> formatFileWithLineNumbers(f, includeInlineComments))
-                    .collect(Collectors.toList());
-
-            log.info("Starting code review for {} files with {} aspects", files.size(), aspects.size());
-
-            String rawResponse = aiClientService.callReview(username, aiName, model, systemPrompt, fileMessages);
-
-            int[] usage = reviewResponseService.extractUsage(rawResponse, aiName);
-            int inputTokens = usage[0];
-            int outputTokens = usage[1];
-
-            if (inputTokens == 0) {
-                inputTokens = estimateInputTokens(systemPrompt, files);
+            List<List<FileData>> batches = partitionFiles(files, includeInlineComments);
+            if (batches.isEmpty()) {
+                return ReviewResult.error("No valid file content provided for review");
             }
-
-            BigDecimal cost = PriceConstants.calculateCost(aiName, model, inputTokens, outputTokens);
-
+            if (batches.size() > 1) {
+                systemPrompt += "\nKeep the review concise: report only actionable findings, at most 2000 words.";
+            }
+            log.info("Starting code review for {} files with {} aspects in {} batches",
+                    files.size(), aspects.size(), batches.size());
+            List<String> feedback = new ArrayList<>();
+            for (int i = 0; i < batches.size(); i++) {
+                List<FileData> batch = batches.get(i);
+                List<String> messages = batch.stream()
+                        .map(file -> formatFileWithLineNumbers(file, includeInlineComments)).toList();
+                stage = "Batch " + (i + 1) + "/" + batches.size();
+                ReviewResult result = executeReview(username, aiName, model, systemPrompt, messages, batch, totals);
+                if (result.isSuccess() || result.isIncomplete()) {
+                    String report = "### " + stage + "\nFiles: "
+                            + batch.stream().map(FileData::getPath).collect(Collectors.joining(", "))
+                            + "\n\n" + withoutCost(result.getGeneralFeedback());
+                    feedback.add(withoutCost(result.getGeneralFeedback()));
+                    availableFeedback.add(report);
+                    totals.getInlineComments().addAll(result.getInlineComments());
+                }
+                if (!result.isSuccess()) {
+                    String error = result.isIncomplete()
+                            ? "AI response reached the output token limit; this batch is only partially reviewed"
+                            : result.getGeneralFeedback();
+                    return finishAvailableReview(totals, availableFeedback, stage + ": " + error
+                            + ". Later batches were not analyzed.");
+                }
+            }
+            String synthesisPrompt = "You consolidate code review findings from batches of the same PR. "
+                    + "Preserve actionable issues and their file paths, severity and evidence. Remove duplicates. "
+                    + "Do not invent findings or claim to have inspected code absent from the input. "
+                    + "Consider these aspects: " + String.join(", ", aspects)
+                    + ". Return a concise general review, at most 2000 words, with one overall Score: <number> "
+                    + "between 0 and 100. Do not output inline comment JSON or token/cost estimates.";
+            stage = "Review consolidation";
+            while (feedback.size() > 1) {
+                List<String> reduced = new ArrayList<>();
+                for (List<String> group : partitionFeedback(feedback)) {
+                    if (group.size() == 1) {
+                        reduced.add(group.get(0));
+                        continue;
+                    }
+                    ReviewResult result = executeReview(username, aiName, model, synthesisPrompt,
+                            group, List.of(), totals);
+                    if (!result.isSuccess()) {
+                        return finishAvailableReview(totals, availableFeedback, "Review consolidation failed: "
+                                + (result.isIncomplete() ? "AI response reached the output token limit" : result.getGeneralFeedback()));
+                    }
+                    reduced.add(withoutCost(result.getGeneralFeedback()));
+                }
+                if (reduced.size() >= feedback.size()) {
+                    return finishAvailableReview(totals, availableFeedback, "Review findings exceed the consolidation input limit");
+                }
+                feedback = reduced;
+            }
+            totals.setGeneralFeedback(feedback.get(0) + "\n\n### Estimated Cost\nTokens: %d , Total: $%.3f USD"
+                    .formatted(totals.getTotalTokens(), totals.getCost()));
+            totals.setInlineComments(new ArrayList<>(new LinkedHashSet<>(totals.getInlineComments())));
             log.info("Review completed: {} input tokens, {} output tokens, cost: ${}",
-                    inputTokens, outputTokens, cost);
-
-            return reviewResponseService.process(rawResponse, aiName, cost, inputTokens, outputTokens, files);
+                    totals.getInputTokens(), totals.getOutputTokens(), totals.getCost());
+            return totals;
         } catch (Exception e) {
             log.error("Review error with {}: {}", aiName, e.getMessage(), e);
-            return ReviewResult.error("Error during " + aiName + " review: " + e.getMessage());
+            return finishAvailableReview(totals, availableFeedback, stage + " failed during " + aiName + " review: " + e.getMessage());
         }
+    }
+
+    private static final int MAX_BATCH_FILES = 12;
+    private static final int MAX_BATCH_CHARS = 45_000;
+    private static final int MAX_SYNTHESIS_CHARS = 100_000;
+
+    private List<List<FileData>> partitionFiles(List<FileData> files, boolean includeInlineComments) {
+        List<List<FileData>> batches = new ArrayList<>();
+        List<FileData> batch = new ArrayList<>();
+        int chars = 0;
+        for (FileData file : files) {
+            if (file.getPath() == null || file.getContent() == null) {
+                continue;
+            }
+            int size = formatFileWithLineNumbers(file, includeInlineComments).length();
+            if (!batch.isEmpty() && (batch.size() >= MAX_BATCH_FILES || chars + size > MAX_BATCH_CHARS)) {
+                batches.add(batch);
+                batch = new ArrayList<>();
+                chars = 0;
+            }
+            batch.add(file);
+            chars += size;
+        }
+        if (!batch.isEmpty()) {
+            batches.add(batch);
+        }
+        return batches;
+    }
+
+    private List<List<String>> partitionFeedback(List<String> feedback) {
+        List<List<String>> groups = new ArrayList<>();
+        List<String> group = new ArrayList<>();
+        int chars = 0;
+        for (String text : feedback) {
+            if (text.length() > MAX_SYNTHESIS_CHARS) {
+                throw new CodeReviewServiceException("Review findings exceed the consolidation input limit");
+            }
+            if (!group.isEmpty() && (group.size() >= 4 || chars + text.length() > MAX_SYNTHESIS_CHARS)) {
+                groups.add(group);
+                group = new ArrayList<>();
+                chars = 0;
+            }
+            group.add(text);
+            chars += text.length();
+        }
+        if (!group.isEmpty()) {
+            groups.add(group);
+        }
+        return groups;
+    }
+
+    private ReviewResult executeReview(String username, String aiName, String model, String prompt,
+                                      List<String> messages, List<FileData> files, ReviewResult totals) {
+        String rawResponse = aiClientService.callReview(username, aiName, model, prompt, messages);
+        int[] usage = reviewResponseService.extractUsage(rawResponse, aiName);
+        int inputTokens = usage[0] > 0 ? usage[0]
+                : Math.max(1, (prompt.length() + messages.stream().mapToInt(String::length).sum()) / 4);
+        BigDecimal cost = PriceConstants.calculateCost(aiName, model, inputTokens, usage[1]);
+        totals.setInputTokens(totals.getInputTokens() + inputTokens);
+        totals.setOutputTokens(totals.getOutputTokens() + usage[1]);
+        totals.setCost(totals.getCost().add(cost));
+        return reviewResponseService.process(rawResponse, aiName, cost, inputTokens, usage[1], files);
+    }
+
+    private ReviewResult finishAvailableReview(ReviewResult totals, List<String> feedback, String error) {
+        if (feedback.isEmpty() && totals.getInlineComments().isEmpty()) {
+            totals.setSuccess(false);
+            totals.setGeneralFeedback(error);
+            return totals;
+        }
+        totals.setSuccess(true);
+        totals.setIncomplete(true);
+        totals.setGeneralFeedback("## WARNING: Incomplete AI code review\n\n"
+                + "Error: " + error + "\n\n"
+                + "Only the available results are published below. Missing findings do not mean the remaining code is safe. "
+                + "This feedback is saved as COMPLETED; automatic review retries will be skipped.\n\n"
+                + String.join("\n\n---\n\n", feedback)
+                + "\n\n### Estimated Cost\nTokens: %d , Total: $%.3f USD"
+                        .formatted(totals.getTotalTokens(), totals.getCost()));
+        totals.setInlineComments(new ArrayList<>(new LinkedHashSet<>(totals.getInlineComments())));
+        log.warn("Publishing incomplete review: {}, {} inline comments, cost: ${}",
+                error, totals.getInlineComments().size(), totals.getCost());
+        return totals;
+    }
+
+    private String withoutCost(String feedback) {
+        int costStart = feedback.lastIndexOf("\n\n### Estimated Cost\nTokens:");
+        return costStart >= 0 ? feedback.substring(0, costStart) : feedback;
     }
 
     private String buildReviewSystemPrompt(List<String> aspects, boolean includeInlineSection) {
@@ -125,22 +259,6 @@ public class CodeReviewService {
                     .append("\n");
         }
         return sb.toString().trim();
-    }
-
-    private int estimateInputTokens(String systemPrompt, List<FileData> files) {
-        int totalChars = systemPrompt.length();
-
-        for (FileData file : files) {
-            if (file.getPath() != null) {
-                totalChars += file.getPath().length();
-            }
-            if (file.getContent() != null) {
-                totalChars += file.getContent().length();
-            }
-            totalChars += 40;
-        }
-
-        return Math.max(1, totalChars / 4);
     }
 
     private String formatFileWithLineNumbers(FileData file, boolean includeLineNumbers) {

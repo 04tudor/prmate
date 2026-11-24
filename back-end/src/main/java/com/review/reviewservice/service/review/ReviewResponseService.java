@@ -7,6 +7,7 @@ import com.review.reviewservice.dto.bitbucket.FileData;
 import com.review.reviewservice.dto.bitbucket.InlineComment;
 import com.review.reviewservice.dto.bitbucket.ReviewResult;
 import com.review.reviewservice.service.ai.AnthropicResponseParser;
+import com.review.reviewservice.service.ai.GeminiResponseParser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -31,8 +32,13 @@ public class ReviewResponseService {
         result.setOutputTokens(outputTokens);
 
         String content = extractContent(rawResponse, aiName);
+        logCompletionMetadata(rawResponse, aiName, inputTokens, outputTokens);
+        boolean truncated = isResponseTruncated(rawResponse, aiName);
         if (content == null || content.isBlank()) {
-            result.setGeneralFeedback("AI returned empty content");
+            result.setSuccess(false);
+            result.setGeneralFeedback(truncated
+                    ? "AI response reached the output token limit without usable review content"
+                    : "AI returned empty content");
             return result;
         }
 
@@ -41,13 +47,36 @@ public class ReviewResponseService {
         List<InlineComment> deduplicated = deduplicateInlineComments(validated);
 
         String feedbackWithoutJson = removeJsonBlock(content);
+        if (feedbackWithoutJson.isBlank() && deduplicated.isEmpty()) {
+            result.setSuccess(false);
+            result.setGeneralFeedback("AI returned no general review text");
+            return result;
+        }
         String finalFeedback = appendCostBlock(feedbackWithoutJson, inputTokens + outputTokens, cost);
 
         result.setGeneralFeedback(finalFeedback.isBlank() ? "No feedback extracted" : finalFeedback.trim());
         result.setInlineComments(deduplicated);
+        result.setIncomplete(truncated);
+        result.setSuccess(!truncated);
 
         log.info("Processed review: {} inline comments, feedback {} chars", deduplicated.size(), finalFeedback.length());
         return result;
+    }
+
+    private void logCompletionMetadata(String response, String aiName, int inputTokens, int outputTokens) {
+        try {
+            JsonNode root = objectMapper.readTree(response);
+            List<String> blockTypes = new ArrayList<>();
+            root.path("content").forEach(block -> blockTypes.add(block.path("type").asText("unknown")));
+            String reason = root.path("stop_reason").asText(
+                    root.path("choices").path(0).path("finish_reason").asText(
+                            root.path("candidates").path(0).path("finishReason").asText(
+                                    root.path("status").asText("unknown"))));
+            log.info("AI completion: provider={}, reason={}, contentTypes={}, inputTokens={}, outputTokens={}",
+                    aiName, reason, blockTypes, inputTokens, outputTokens);
+        } catch (Exception e) {
+            log.warn("Cannot read completion metadata for {}: {}", aiName, e.getClass().getSimpleName());
+        }
     }
 
     public int[] extractUsage(String rawResponse, String aiName) {
@@ -124,7 +153,7 @@ public class ReviewResponseService {
             JsonNode root = objectMapper.readTree(response);
 
             if (aiName.equalsIgnoreCase(StringConstants.GEMINI)) {
-                return root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
+                return GeminiResponseParser.extractText(root);
             }
             if (aiName.equalsIgnoreCase(StringConstants.ANTHROPIC)) {
                 return AnthropicResponseParser.extractText(root);

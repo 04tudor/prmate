@@ -1,5 +1,9 @@
 **/.env
 **/.env.**
 **/deploy.sh
+**/AGENTS.md
+**/CLAUDE.md
+.tmp/
+front-end-nextjs/app.tar.gz
 .idea/
 .agents/

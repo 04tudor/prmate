@@ -336,6 +336,28 @@ class ReviewResponseServiceTest {
         assertFalse(service.isResponseTruncated(rawResponse, "Anthropic"));
     }
 
+    @Test
+    void shouldFailThinkingOnlyResponseAndPreserveUsageAndCost() {
+        ReviewResult result = service.process(
+                "{\"content\":[{\"type\":\"thinking\",\"thinking\":\"hidden\"}],\"stop_reason\":\"end_turn\"}",
+                "Anthropic", new BigDecimal("0.420018"), 58086, 16384, List.of());
+        assertFalse(result.isSuccess());
+        assertEquals(new BigDecimal("0.420018"), result.getCost());
+        assertEquals(16384, result.getOutputTokens());
+        assertTrue(result.getInlineComments().isEmpty());
+    }
+
+    @Test
+    void shouldRetainUsableTextFromTruncatedReview() {
+        ReviewResult result = service.process(
+                "{\"content\":[{\"type\":\"text\",\"text\":\"Partial review\"}],\"stop_reason\":\"max_tokens\"}",
+                "Anthropic", BigDecimal.ONE, 100, 16384, List.of());
+        assertFalse(result.isSuccess());
+        assertTrue(result.isIncomplete());
+        assertTrue(result.getGeneralFeedback().contains("Partial review"));
+        assertEquals(BigDecimal.ONE, result.getCost());
+    }
+
     private String escapeJsonString(String s) {
         return "\"" + s
                 .replace("\\", "\\\\")

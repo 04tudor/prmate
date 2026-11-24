@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.review.reviewservice.dto.ai.MessageDto;
 import com.review.reviewservice.exceptions.CodeReviewServiceException;
+import com.review.reviewservice.service.ai.GeminiResponseParser;
 import org.springframework.http.*;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
@@ -35,10 +36,11 @@ public class GeminiStrategy implements AiProviderStrategy {
         String url = buildGenerateContentUrl(model);
         ObjectNode body = objectMapper.createObjectNode();
         ArrayNode contents = objectMapper.createArrayNode();
-        contents.add(createGeminiUserMessage(systemPrompt));
+        body.set("systemInstruction", objectMapper.createObjectNode().set("parts",
+                objectMapper.createArrayNode().add(objectMapper.createObjectNode().put("text", systemPrompt))));
         addGeminiHistory(contents, history);
         body.set("contents", contents);
-        body.set("generationConfig", objectMapper.createObjectNode().put("temperature", 0.9).put("maxOutputTokens", 2048));
+        body.set("generationConfig", objectMapper.createObjectNode().put("temperature", temperatureFor(model, 0.9)).put("maxOutputTokens", 2048));
         try {
             HttpEntity<String> request = new HttpEntity<>(body.toString(), headers);
             ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, request, String.class);
@@ -63,12 +65,13 @@ public class GeminiStrategy implements AiProviderStrategy {
         String url = buildGenerateContentUrl(model);
         ObjectNode body = objectMapper.createObjectNode();
         ArrayNode contents = objectMapper.createArrayNode();
-        contents.add(createGeminiUserMessage(systemPrompt));
+        body.set("systemInstruction", objectMapper.createObjectNode().set("parts",
+                objectMapper.createArrayNode().add(objectMapper.createObjectNode().put("text", systemPrompt))));
         for (String fileMsg : fileContents) {
             contents.add(createGeminiUserMessage(fileMsg));
         }
         body.set("contents", contents);
-        body.set("generationConfig", objectMapper.createObjectNode().put("temperature", 0.7).put("maxOutputTokens", 4096));
+        body.set("generationConfig", objectMapper.createObjectNode().put("temperature", temperatureFor(model, 0.7)).put("maxOutputTokens", 4096));
         try {
             HttpEntity<String> request = new HttpEntity<>(body.toString(), headers);
             ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, request, String.class);
@@ -90,15 +93,7 @@ public class GeminiStrategy implements AiProviderStrategy {
     public String extractContentFromResponse(String rawJson) {
         try {
             JsonNode root = objectMapper.readTree(rawJson);
-            JsonNode candidates = root.path("candidates");
-            if (candidates.isArray() && !candidates.isEmpty()) {
-                JsonNode candidate = candidates.get(0);
-                JsonNode parts = candidate.path("content").path("parts");
-                if (parts.isArray() && !parts.isEmpty()) {
-                    return parts.get(0).path("text").asText("");
-                }
-            }
-            return "";
+            return GeminiResponseParser.extractText(root);
         } catch (Exception e) {
             return "";
         }
@@ -139,12 +134,20 @@ public class GeminiStrategy implements AiProviderStrategy {
         }
     }
 
+    private double temperatureFor(String model, double legacyTemperature) {
+        return model != null && model.startsWith("gemini-3") ? 1.0 : legacyTemperature;
+    }
+
     private void addGeminiHistory(ArrayNode contents, List<MessageDto> history) {
-        String lastRole = "user";
+        String lastRole = null;
         for (MessageDto msg : history) {
-            if (msg.content() == null || msg.role() == null) continue;
+            if (msg == null || msg.content() == null || msg.role() == null) continue;
             String geminiRole = msg.role().equalsIgnoreCase("assistant") ? "model" : "user";
-            if (geminiRole.equals(lastRole)) continue;
+            if (geminiRole.equals(lastRole)) {
+                ((ArrayNode) contents.get(contents.size() - 1).path("parts"))
+                        .add(objectMapper.createObjectNode().put("text", msg.content()));
+                continue;
+            }
             contents.add(objectMapper.createObjectNode().put("role", geminiRole).set("parts", objectMapper.createArrayNode().add(objectMapper.createObjectNode().put("text", msg.content()))));
             lastRole = geminiRole;
         }

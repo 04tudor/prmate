@@ -11,6 +11,7 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.http.*;
 import org.springframework.web.client.RestTemplate;
 import java.util.List;
+import java.util.Locale;
 
 @RequiredArgsConstructor
 public class ChatGptStrategy implements AiProviderStrategy {
@@ -114,19 +115,19 @@ public class ChatGptStrategy implements AiProviderStrategy {
         body.put("model", model);
         body.put("instructions", systemPrompt);
         body.put("max_output_tokens", DEFAULT_MAX_TOKENS);
-        body.put("input", buildResponsesChatInput(history));
+        body.set("input", buildResponsesChatInput(history));
         return body;
     }
 
-    private String buildResponsesChatInput(List<MessageDto> history) {
-        StringBuilder input = new StringBuilder();
+    private ArrayNode buildResponsesChatInput(List<MessageDto> history) {
+        ArrayNode input = objectMapper.createArrayNode();
         for (MessageDto msg : history) {
             if (msg == null || msg.role() == null || msg.content() == null || msg.content().isBlank()) {
                 continue;
             }
-            input.append(msg.role()).append(": ").append(msg.content()).append("\n");
+            input.add(objectMapper.createObjectNode().put("role", msg.role()).put("content", msg.content()));
         }
-        return input.toString().trim();
+        return input;
     }
 
     private void addTokenLimit(ObjectNode body, String model) {
@@ -169,8 +170,9 @@ public class ChatGptStrategy implements AiProviderStrategy {
         if (model == null) {
             return false;
         }
-        String normalizedModel = model.toLowerCase();
+        String normalizedModel = model.toLowerCase(Locale.ROOT);
         return normalizedModel.startsWith("gpt-5")
+                || normalizedModel.startsWith("gpt-6")
                 || normalizedModel.startsWith("o1")
                 || normalizedModel.startsWith("o3")
                 || normalizedModel.startsWith("o4");
@@ -180,8 +182,9 @@ public class ChatGptStrategy implements AiProviderStrategy {
         if (model == null) {
             return false;
         }
-        String normalizedModel = model.toLowerCase();
+        String normalizedModel = model.toLowerCase(Locale.ROOT);
         return normalizedModel.startsWith("gpt-5")
+                || normalizedModel.startsWith("gpt-6")
                 || normalizedModel.startsWith("o1")
                 || normalizedModel.startsWith("o3")
                 || normalizedModel.startsWith("o4");
@@ -190,6 +193,9 @@ public class ChatGptStrategy implements AiProviderStrategy {
     private String resolveResponsesApiUrl() {
         if (apiUrl == null || apiUrl.isBlank()) {
             return "https://api.openai.com/v1/responses";
+        }
+        if (apiUrl.endsWith("/responses") || apiUrl.endsWith("/responses/")) {
+            return apiUrl;
         }
         if (apiUrl.contains("/chat/completions")) {
             return apiUrl.replace("/chat/completions", "/responses");

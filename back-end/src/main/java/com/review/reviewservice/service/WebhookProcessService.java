@@ -354,7 +354,7 @@ public class WebhookProcessService {
                         configUsername,
                         0,
                         null,
-                        BigDecimal.valueOf(0.0),
+                        reviewResult.getCost(),
                         FeedbackStatus.FAILED,
                         0
                 );
@@ -510,7 +510,7 @@ public class WebhookProcessService {
                         configUsername,
                         0,
                         null,
-                        BigDecimal.valueOf(0.0),
+                        reviewResult.getCost(),
                         FeedbackStatus.FAILED,
                         0
                 );
