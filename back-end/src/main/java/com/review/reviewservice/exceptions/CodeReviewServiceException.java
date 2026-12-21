@@ -1,7 +1,13 @@
 package com.review.reviewservice.exceptions;
 
-public class CodeReviewServiceException extends RuntimeException {
+import org.springframework.http.HttpStatus;
+
+public class CodeReviewServiceException extends ApiException {
     public CodeReviewServiceException(String message) {
-        super(message);
+        super(HttpStatus.INTERNAL_SERVER_ERROR, message);
+    }
+
+    public CodeReviewServiceException(String message, Throwable cause) {
+        super(HttpStatus.INTERNAL_SERVER_ERROR, message, cause);
     }
 }

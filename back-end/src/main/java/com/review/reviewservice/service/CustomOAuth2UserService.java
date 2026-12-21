@@ -1,7 +1,6 @@
 package com.review.reviewservice.service;
 
-import com.review.reviewservice.exceptions.UserAlreadyExistsException;
-import com.review.reviewservice.exceptions.UserNotFoundException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.review.reviewservice.model.entity.AiModel;
 import com.review.reviewservice.model.entity.Role;
 import com.review.reviewservice.model.entity.User;
@@ -9,7 +8,7 @@ import com.review.reviewservice.model.repository.AiModelRepository;
 import com.review.reviewservice.model.repository.RoleRepository;
 import com.review.reviewservice.model.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.*;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
@@ -20,29 +19,37 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.client.RestTemplate;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
+
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-
-/**
- * Service pentru autentificare OAuth2, care gestioneaza atat login cat și signup.
- * Utilizeaza EmailFetcherService pentru extragerea email-ului.
- */
-@Slf4j
 @Service
-public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequest, OAuth2User> {
+@Slf4j
+public class CustomOAuth2UserService
+        implements OAuth2UserService<OAuth2UserRequest, OAuth2User> {
+    private static final String SESSION_AUTH_EVENT = "AUTH_EVENT";
+    private static final String SESSION_AUTH_METHOD = "AUTH_METHOD";
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final EmailFetcherService emailFetcherService;
     private final AiModelRepository aiModelRepository;
 
-    @Autowired
+
     public CustomOAuth2UserService(
             UserRepository userRepository,
             RoleRepository roleRepository,
-            EmailFetcherService emailFetcherService, AiModelRepository aiModelRepository) {
+            EmailFetcherService emailFetcherService,
+            AiModelRepository aiModelRepository) {
+
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.emailFetcherService = emailFetcherService;
@@ -51,89 +58,210 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
 
     @Override
     @Transactional
-    public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
-        OAuth2User oauthUser = new DefaultOAuth2UserService().loadUser(userRequest);
-        String username = oauthUser.getAttribute("username");
+    public OAuth2User loadUser(OAuth2UserRequest userRequest)
+            throws OAuth2AuthenticationException {
+
+        OAuth2User oauthUser =
+                new DefaultOAuth2UserService().loadUser(userRequest);
+
+        final String registrationId = userRequest.getClientRegistration().getRegistrationId();
+        final String username;
+        final String email;
+        final String uuid;
+        final String name;
+        final String avatarUrl;
+        final String usernameAttributeKey;
+
+        if ("bitbucket-login".equals(registrationId)) {
+            username = oauthUser.getAttribute("username");
+            email = emailFetcherService.fetchPrimaryEmail(userRequest.getAccessToken().getTokenValue());
+            uuid = oauthUser.getAttribute("uuid");
+            name = oauthUser.getAttribute("display_name");
+            avatarUrl = extractAvatarUrl(oauthUser);
+            usernameAttributeKey = "username";
+        } else if ("github-login".equals(registrationId)) {
+            username = oauthUser.getAttribute("login");
+            Object idObj = oauthUser.getAttribute("id");
+            uuid = idObj != null ? String.valueOf(idObj) : null;
+            name = oauthUser.getAttribute("name");
+            avatarUrl = oauthUser.getAttribute("avatar_url");
+            usernameAttributeKey = "login";
+
+            String githubEmail = oauthUser.getAttribute("email");
+
+            if (githubEmail == null || githubEmail.isEmpty()) {
+                githubEmail = fetchGithubPrimaryEmail(
+                        userRequest.getAccessToken().getTokenValue()
+                );
+            }
+
+            if (githubEmail == null || githubEmail.isEmpty()) {
+                githubEmail = username + "@github.local";
+                log.warn("Could not fetch GitHub email for {}, using fallback", username);
+            }
+
+            email = githubEmail;
+        }else {
+            throw new OAuth2AuthenticationException("Unsupported OAuth2 provider: " + registrationId);
+        }
+
         if (username == null) {
-            throw new OAuth2AuthenticationException("Username not found");
+            throw new OAuth2AuthenticationException(
+                    "Username not found in OAuth2 response");
         }
 
-        // 2. Determină fluxul: signup sau login după registrationId
-        String regId = userRequest.getClientRegistration().getRegistrationId();
-        boolean isSignup = "bitbucket-signup".equals(regId);
-        boolean exists = userRepository.findByUsername(username).isPresent();
-
-        if (isSignup) {
-            // Signup: eroare dacă există deja
-            if (exists) {
-                throw new UserAlreadyExistsException("User already exists");
+        User appUser = null;
+        if ("bitbucket-login".equals(registrationId)) {
+            if (uuid != null) {
+                appUser = userRepository.findByBitbucketUuid(uuid).orElse(null);
             }
-            return createNewUser(oauthUser, userRequest, username);
+        } else if ("github-login".equals(registrationId)) {
+            if (uuid != null) {
+                appUser = userRepository.findByGithubUuid(uuid).orElse(null);
+            }
+        }
+        final boolean isSignUp = appUser == null;
+        if (isSignUp) {
+            log.info("User not found by provider UUID. Creating new user: {}", username);
+            appUser = createNewUser(
+                username, email, uuid, name, avatarUrl, registrationId
+            );
         } else {
-            if (!exists) {
-                throw new UserNotFoundException("User not found");
-            }
-            User appUser = userRepository.findByUsername(username)
-                    .orElseThrow(() -> new CodeReviewServiceException("User not found for username: " + username));
-            return buildOAuth2User(appUser, oauthUser.getAttributes());
+            log.info("User found by provider UUID: username={}, githubUuid={}, bitbucketUuid={}", appUser.getUsername(), appUser.getGithubUuid(), appUser.getBitbucketUuid());
         }
+
+        boolean updated = false;
+        if ("bitbucket-login".equals(registrationId) && (appUser.getBitbucketUuid() == null || appUser.getBitbucketUuid().isEmpty())) {
+            appUser.setBitbucketUuid(uuid);
+            updated = true;
+        } else if ("github-login".equals(registrationId) && (appUser.getGithubUuid() == null || appUser.getGithubUuid().isEmpty())) {
+            appUser.setGithubUuid(uuid);
+            updated = true;
+        }
+        if (updated) {
+            userRepository.save(appUser);
+        }
+        markAuthEventInSession(isSignUp ? "sign_up" : "login", toTrackingMethod(registrationId));
+
+        return buildOAuth2User(appUser, oauthUser.getAttributes(), usernameAttributeKey);
     }
 
-    /**
-     * Construiește DefaultOAuth2User cu rolurile stocate în baza de date.
-     */
-    public OAuth2User buildOAuth2User(User appUser, Map<String,Object> attributes) {
-        Set<GrantedAuthority> auth = appUser.getRoles().stream()
-                .map(r -> new SimpleGrantedAuthority(r.getName()))
-                .collect(Collectors.toSet());
-        log.info("Building OAuth2User for username: {}, roles: {}",
-                appUser.getUsername(),
-                auth.stream().map(GrantedAuthority::getAuthority).toList());
-        return new DefaultOAuth2User(auth, attributes, "username");
+    private void markAuthEventInSession(String authEvent, String method) {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (!(attrs instanceof ServletRequestAttributes servletAttrs)) {
+            return;
+        }
+        HttpServletRequest request = servletAttrs.getRequest();
+        if (request == null) {
+            return;
+        }
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            session = request.getSession(true);
+        }
+        session.setAttribute(SESSION_AUTH_EVENT, authEvent);
+        session.setAttribute(SESSION_AUTH_METHOD, method);
     }
 
-    /**
-     * Creează un utilizator nou, dacă signup, și îi setază email și rolul implicit.
-     */
-    private OAuth2User createNewUser(OAuth2User oauthUser,
-                                     OAuth2UserRequest userRequest,
-                                     String username) {
-        // Fetch email folosind serviciul dedicat
-        String token = userRequest.getAccessToken().getTokenValue();
-        String email = emailFetcherService.fetchPrimaryEmail(token);
-        String uuid = oauthUser.getAttribute("uuid");
-        String name = oauthUser.getAttribute("display_name");
-        String avatarUrl = null;
+    private String toTrackingMethod(String registrationId) {
+        if ("bitbucket-login".equals(registrationId)) {
+            return "Bitbucket";
+        }
+        if ("github-login".equals(registrationId)) {
+            return "GitHub";
+        }
+        return "Unknown";
+    }
+
+    public OAuth2User buildOAuth2User(
+            User appUser,
+            Map<String, Object> attributes,
+            String usernameAttributeKey) {
+
+        Set<GrantedAuthority> authorities =
+                appUser.getRoles().stream()
+                        .map(r -> new SimpleGrantedAuthority(r.getName()))
+                        .collect(Collectors.toSet());
+
+        return new DefaultOAuth2User(authorities, attributes, usernameAttributeKey);
+    }
+
+    private User createNewUser(
+            String username,
+            String email,
+            String uuid,
+            String name,
+            String avatarUrl,
+            String registrationId) {
+        log.info("Creating new user: username={}, email={}, uuid={}, name={}, avatarUrl={}, registrationId={}", username, email, uuid, name, avatarUrl, registrationId);
+
+        Role defaultRole = roleRepository.findByName("ROLE_USER")
+                .orElseThrow(() ->
+                        new IllegalStateException("ROLE_USER not found"));
+
+        AiModel defaultAiModel = aiModelRepository.findById(6L)
+                .orElseThrow(() ->
+                        new IllegalStateException("Default AiModel not found"));
+
+        User user = new User();
+        user.setUsername(username);
+        user.setEmail(email);
+        user.setName(name);
+        user.setAvatar(avatarUrl);
+        user.setEnabled(true);
+        user.getRoles().add(defaultRole);
+        user.setPreferredAiModel(defaultAiModel);
+        if (uuid != null) {
+            if ("github-login".equals(registrationId)) {
+                user.setGithubUuid(uuid);
+            } else if ("bitbucket-login".equals(registrationId)) {
+                user.setBitbucketUuid(uuid);
+            }
+        }
+        userRepository.save(user);
+
+        return user;
+    }
+
+    private String extractAvatarUrl(OAuth2User oauthUser) {
         Object links = oauthUser.getAttribute("links");
         if (links instanceof Map<?, ?> map) {
             Object avatar = map.get("avatar");
             if (avatar instanceof Map<?, ?> av) {
-                avatarUrl = (String) av.get("href");
+                return (String) av.get("href");
             }
         }
+        return null;
+    }
 
-        // Assume the role "ROLE_USER"
-        Role defaultRole = roleRepository.findByName("ROLE_USER")
-                .orElseThrow(() -> new IllegalStateException("ROLE_USER not found"));
+    private String fetchGithubPrimaryEmail(String accessToken) {
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(accessToken);
+            headers.set("X-GitHub-Api-Version", "2022-11-28");
+            headers.setAccept(List.of(MediaType.parseMediaType("application/vnd.github+json")));
 
-        // Fetch AiModel with id = 1
-        AiModel defaultAiModel = aiModelRepository.findById(1L)
-                .orElseThrow(() -> new IllegalStateException("AiModel with id 1 not found"));
+            HttpEntity<Void> request = new HttpEntity<>(headers);
+            ResponseEntity<JsonNode> response = restTemplate.exchange(
+                    "https://api.github.com/user/emails",
+                    HttpMethod.GET,
+                    request,
+                    JsonNode.class
+            );
 
-        // Creare și salvare
-        User appUser = new User();
-        appUser.setUsername(username);
-        appUser.setBitbucketUuid(uuid);
-        appUser.setEmail(email);
-        appUser.setEnabled(true);
-        appUser.getRoles().add(defaultRole);
-        appUser.setAiModel(defaultAiModel);
-        appUser.setName(name);
-        appUser.setAvatar(avatarUrl);
-        userRepository.save(appUser);
-        log.info("New user created: {}", username);
-
-        // Returnare OAuth2User
-        return buildOAuth2User(appUser, oauthUser.getAttributes());
+            if (response.getBody() != null) {
+                for (JsonNode emailNode : response.getBody()) {
+                    boolean primary = emailNode.path("primary").asBoolean(false);
+                    boolean verified = emailNode.path("verified").asBoolean(false);
+                    if (primary && verified) {
+                        return emailNode.path("email").asText(null);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Could not fetch GitHub emails: {}", e.getMessage());
+        }
+        return null;
     }
 }

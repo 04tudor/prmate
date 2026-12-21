@@ -19,4 +19,7 @@ public class AiModel {
 
     @Column(nullable = false)
     private String model;
+
+    @Column(nullable = false)
+    private String label;
 }

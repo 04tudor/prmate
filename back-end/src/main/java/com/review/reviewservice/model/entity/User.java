@@ -1,26 +1,26 @@
 package com.review.reviewservice.model.entity;
 
 import jakarta.persistence.*;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.Setter;
 
-import java.util.Arrays;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
-@Data
+
+@Getter
+@Setter
 @Entity
 @Table(name = "users")
 public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private long id;
+    private Long id;
 
     @Column(nullable = false, unique = true)
     private String username;
 
-    @Column(name = "bitbucket_uuid", unique = true, nullable = false)
+    @Column(name = "bitbucket_uuid", unique = true)
     private String bitbucketUuid;
 
     @Column(unique = true)
@@ -32,7 +32,7 @@ public class User {
     @Column
     private String avatar;
 
-    private boolean enabled;
+    private boolean enabled = true;
 
     @ManyToMany
     @JoinTable(
@@ -42,38 +42,19 @@ public class User {
     )
     private Set<Role> roles = new HashSet<>();
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "ai_model_id")
-    private AiModel aiModel;
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "preferred_ai_model_id")
+    private AiModel preferredAiModel;
 
-    @Column(name = "review_aspects", columnDefinition = "TEXT", nullable = false)
-    private String reviewAspects =
-            "Summary,Syntax & Style,Correctness & Logic,Potential Bugs,"
-                    + "Security Considerations,Performance & Scalability,Maintainability & Readability,"
-                    + "Documentation & Comments,Best Practices & Design Principles,Recommendations";
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Set<RepositoryEntity> repositories = new HashSet<>();
 
-    /** Helper: get as List<String> */
-    public List<String> getReviewAspectsList() {
-        return Arrays.stream(reviewAspects.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .toList();
-    }
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Set<UserApiKey> apiKeys = new HashSet<>();
 
-    /** Helper: store from List<String> */
-    public void setReviewAspectsList(List<String> aspects) {
-        this.reviewAspects = String.join(",", aspects);
-    }
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Set<Suggestion> suggestions = new HashSet<>();
 
-    @ManyToMany(mappedBy = "members")
-    @EqualsAndHashCode.Exclude
-    private Set<Team> teams = new HashSet<>();
-
-    @OneToMany(
-            mappedBy = "createdBy",
-            cascade = CascadeType.ALL,
-            orphanRemoval = true
-    )
-    @EqualsAndHashCode.Exclude
-    private Set<Team> createdTeams = new HashSet<>();
+    @Column(name = "github_uuid", unique = true)
+    private String githubUuid;
 }

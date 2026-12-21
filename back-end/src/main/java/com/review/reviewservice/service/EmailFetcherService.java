@@ -1,6 +1,7 @@
 package com.review.reviewservice.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.review.reviewservice.constants.StringConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -11,15 +12,11 @@ import org.springframework.web.client.RestTemplate;
 
 import java.util.Objects;
 
-/**
- * Service responsabil pentru extragerea adresei de email a utilizatorului
- * din endpoint-ul Bitbucket /2.0/user/emails, folosind token-ul OAuth2.
- */
+
 @Slf4j
 @Service
 public class EmailFetcherService {
 
-    private static final String EMAILS_URL = "https://api.bitbucket.org/2.0/user/emails";
     private final RestTemplate restTemplate;
 
     public EmailFetcherService() {
@@ -33,7 +30,7 @@ public class EmailFetcherService {
             HttpEntity<Void> entity = new HttpEntity<>(headers);
 
             ResponseEntity<JsonNode> response = restTemplate.exchange(
-                    EMAILS_URL,
+                    StringConstants.EMAILS_URL,
                     HttpMethod.GET,
                     entity,
                     JsonNode.class

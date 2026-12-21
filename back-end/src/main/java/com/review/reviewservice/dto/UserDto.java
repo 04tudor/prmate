@@ -4,15 +4,16 @@ import com.review.reviewservice.model.entity.AiModel;
 
 import java.util.List;
 
-/**
- * Data Transfer Object pentru informații despre utilizator autentificat.
- */
 public record UserDto(
+        Long id,
         String username,
         String name,
         String email,
         String avatar,
-        AiModel aiModel,
+        boolean enabled,
         List<String> roles,
-        List<String> teamNames
-) {}
+        AiModel preferredAiModel
+
+) {
+
+}

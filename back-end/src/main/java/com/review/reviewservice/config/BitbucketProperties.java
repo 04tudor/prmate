@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @ConfigurationProperties(prefix = "bitbucket")
 public class BitbucketProperties {
-    private String username;
-    private String password;
+
+    private String apiUrl = "https://api.bitbucket.org/2.0";
+
 }

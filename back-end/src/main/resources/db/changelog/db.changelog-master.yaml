@@ -36,8 +36,83 @@ databaseChangeLog:
       file: changes/012-add-feedback-rate.sql
       relativeToChangelogFile: true
   - include:
-      file: changes/013-create-team-table.sql
+      file: changes/013-add-accestoken-and_expireAt.sql
       relativeToChangelogFile: true
   - include:
-      file: changes/014-add-password-column-team.sql
+      file: changes/014-update-feedback-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/015-drop-collumn-expireAt-users.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/016-create-oauth2_authorized_client table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/017-create-repositories-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/018-update-feedback-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/019-update-users-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/020-update-repositories-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/021-create-request-audit-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/022-create-ai-prompts-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/023-update-feedback-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/024-add-cost-column-feedback-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/025-add-status-column-feedback-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/026-create-userApiKey-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/027-add-feedback-type-column.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/028-add-label-column-aiModel-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/029-add-collumn-pr-push-repository-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/030-add-collumn-branch-feedback-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/031-create-suggestions-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/032-create-suggestion-votes-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/033-add-github-uuid-to-users.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/034-dropt-constraint-notnull-bitbucketuuid.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/035-create-invitations-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/036-add-count-inline-comments-column-feedback-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/037-seed-modern-prompt-keys.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/038-add-inline-comments-enabled-to-repositories.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/039-update-project-analysis-prompt.sql
       relativeToChangelogFile: true
